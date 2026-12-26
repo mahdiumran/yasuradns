@@ -70,10 +70,10 @@ func TestApplyHappyReload(t *testing.T) {
 	if len(steps) < 5 {
 		t.Fatalf("steps=%+v", steps)
 	}
-	if !env.ran("unbound-control", "reload") {
+	if !env.Ran("unbound-control", "reload") {
 		t.Fatalf("commands=%v", env.Commands)
 	}
-	if env.ran("systemctl", "restart", "unbound") {
+	if env.Ran("systemctl", "restart", "unbound") {
 		t.Fatal("unexpected restart")
 	}
 	b, err := os.ReadFile(paths.LamanlabuhConf())
@@ -161,7 +161,7 @@ func TestApplyBlockedProbeMismatchRollsBack(t *testing.T) {
 	if b, _ := os.ReadFile(paths.UnboundConf()); string(b) != render.Header+"old\n" {
 		t.Fatalf("unbound not restored: %s", b)
 	}
-	if env.ran("unbound-control", "reload") != true {
+	if env.Ran("unbound-control", "reload") != true {
 		t.Fatal("rollback did not reactivate")
 	}
 }
@@ -231,7 +231,7 @@ func TestApplyRestartWhenConfirmed(t *testing.T) {
 	if res.Activation != "restart" {
 		t.Fatalf("%+v", res)
 	}
-	if !env.ran("systemctl", "restart", "unbound") {
+	if !env.Ran("systemctl", "restart", "unbound") {
 		t.Fatalf("commands=%v", env.Commands)
 	}
 }

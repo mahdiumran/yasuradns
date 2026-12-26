@@ -1,8 +1,8 @@
 package config
 
 import (
-	"fmt"
 	"flag"
+	"fmt"
 	"io"
 	"path/filepath"
 	"strings"

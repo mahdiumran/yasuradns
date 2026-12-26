@@ -139,7 +139,7 @@ func (s *SimulatedEnv) WriteFileAtomic(path string, data []byte, mode os.FileMod
 	return os.Rename(tmp, path)
 }
 
-func (s *SimulatedEnv) Remove(path string) error { return os.Remove(path) }
+func (s *SimulatedEnv) Remove(path string) error   { return os.Remove(path) }
 func (s *SimulatedEnv) MkdirAll(path string) error { return os.MkdirAll(path, 0755) }
 
 func (s *SimulatedEnv) Run(ctx context.Context, name string, args ...string) (string, error) {
@@ -177,7 +177,7 @@ func (s *SimulatedEnv) Now() time.Time {
 	return time.Now()
 }
 
-func (s *SimulatedEnv) ran(name string, args ...string) bool {
+func (s *SimulatedEnv) Ran(name string, args ...string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, c := range s.Commands {

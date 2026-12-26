@@ -31,15 +31,25 @@ func WriteData(w http.ResponseWriter, status int, data any, meta any) {
 }
 
 func WriteProblem(w http.ResponseWriter, status int, code, detail string) {
-	w.Header().Set("Content-Type", "application/problem+json; charset=utf-8")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(map[string]any{
+	WriteProblemExtra(w, status, code, detail, nil)
+}
+
+// WriteProblemExtra writes RFC 7807 problem JSON with optional extra fields
+// (for example the current draft state on a 409 conflict).
+func WriteProblemExtra(w http.ResponseWriter, status int, code, detail string, extra map[string]any) {
+	body := map[string]any{
 		"type":   "about:blank",
 		"title":  http.StatusText(status),
 		"status": status,
 		"code":   code,
 		"detail": detail,
-	})
+	}
+	for k, v := range extra {
+		body[k] = v
+	}
+	w.Header().Set("Content-Type", "application/problem+json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(body)
 }
 
 func DecodeJSON(r *http.Request, v any) error {

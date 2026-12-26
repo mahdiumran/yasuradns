@@ -16,3 +16,8 @@ func Dist() fs.FS {
 	}
 	return sub
 }
+
+// ReadIndex returns the SPA entry document.
+func ReadIndex() ([]byte, error) {
+	return fs.ReadFile(Dist(), "index.html")
+}

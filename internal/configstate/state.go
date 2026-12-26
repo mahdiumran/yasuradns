@@ -86,31 +86,52 @@ type Fail2banWhitelist struct {
 }
 
 type State struct {
-	Settings          map[string]string `json:"settings"`
-	Lamanlabuh        []LamanlabuhIP    `json:"lamanlabuh"`
-	Whitelist         []WhitelistEntry  `json:"whitelist,omitempty"`
-	Blacklist         []BlacklistEntry  `json:"blacklist,omitempty"`
-	BlocklistSources  []BlocklistSource `json:"blocklist_sources,omitempty"`
-	Clients           []Client          `json:"clients,omitempty"`
-	ForwarderZones    []ForwarderZone   `json:"forwarder_zones,omitempty"`
-	ParentResolvers   []ParentResolver  `json:"parent_resolvers,omitempty"`
-	Hosts             []HostEntry       `json:"hosts,omitempty"`
-	BloomfilterZones  []BloomfilterZone `json:"bloomfilter_zones,omitempty"`
+	Settings          map[string]string   `json:"settings"`
+	Lamanlabuh        []LamanlabuhIP      `json:"lamanlabuh"`
+	Whitelist         []WhitelistEntry    `json:"whitelist,omitempty"`
+	Blacklist         []BlacklistEntry    `json:"blacklist,omitempty"`
+	BlocklistSources  []BlocklistSource   `json:"blocklist_sources,omitempty"`
+	Clients           []Client            `json:"clients,omitempty"`
+	ForwarderZones    []ForwarderZone     `json:"forwarder_zones,omitempty"`
+	ParentResolvers   []ParentResolver    `json:"parent_resolvers,omitempty"`
+	Hosts             []HostEntry         `json:"hosts,omitempty"`
+	BloomfilterZones  []BloomfilterZone   `json:"bloomfilter_zones,omitempty"`
 	Fail2banWhitelist []Fail2banWhitelist `json:"fail2ban_whitelist,omitempty"`
 }
 
-func defaultSettings() map[string]string {
+func defaultSettingsMap() map[string]string {
 	return map[string]string{
-		"draft_revision":   "0",
-		"applied_revision": "0",
-		"dnssec":           "yes",
-		"safesearch":       "no",
-		"do_ip6":           "yes",
-		"refuse_any":       "no",
-		"web_port":         "40443",
-		"ssh_port":         "22",
-		"tproxy_enabled":   "no",
+		"draft_revision":          "0",
+		"applied_revision":        "0",
+		"dnssec":                  "yes",
+		"safesearch":              "no",
+		"do_ip6":                  "yes",
+		"refuse_any":              "no",
+		"web_port":                "40443",
+		"ssh_port":                "22",
+		"tproxy_enabled":          "no",
+		"extended_statistics":     "yes",
+		"query_streaming_enabled": "no",
+		"bloomfilter_size":        "256m",
+		"bloomfilter_interval":    "86400",
+		"bloomfilter_threshold":   "200",
+		"bloomfilter_ratelimit":   "1000",
+		"fail2ban_ssh_enabled":    "no",
+		"fail2ban_ssh_bantime":    "1h",
+		"fail2ban_ssh_findtime":   "10m",
+		"fail2ban_ssh_maxretry":   "5",
+		"snmp_community":          "",
+		"cache_msg":               "256m",
+		"cache_rrset":             "640m",
+		"cache_key":               "256m",
+		"cache_neg":               "120m",
+		"cache_infra":             "400000",
 	}
+}
+
+// Defaults returns the fresh-install logical state.
+func Defaults() State {
+	return State{Settings: defaultSettingsMap()}
 }
 
 func Load(ctx context.Context, db *sql.DB) (State, error) {
@@ -128,7 +149,7 @@ func Load(ctx context.Context, db *sql.DB) (State, error) {
 		st.Settings[k] = v
 	}
 	rows.Close()
-	for k, v := range defaultSettings() {
+	for k, v := range defaultSettingsMap() {
 		if _, ok := st.Settings[k]; !ok {
 			st.Settings[k] = v
 		}
