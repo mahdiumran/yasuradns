@@ -243,6 +243,12 @@ func (s *server) handle(parent context.Context, conn net.Conn) {
 		out, err := s.deps.Env.Run(ctx, s.controlBin, "stats_noreset")
 		_ = out
 		s.respond(conn, map[string]any{"ok": err == nil}, err)
+	case OpCDBValidate:
+		s.handleCDBValidate(ctx, conn, req)
+	case OpCDBSwap:
+		s.handleCDBSwap(ctx, conn, req)
+	case OpCDBRollback:
+		s.handleCDBRollback(ctx, conn, req)
 	default:
 		if isKnownOp(req.Op) {
 			s.respond(conn, nil, &RemoteError{Code: "not_implemented", Message: "operation not implemented in this milestone"})
