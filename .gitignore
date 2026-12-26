@@ -1,0 +1,8 @@
+bin/
+web/node_modules/
+web/test-results/
+web/playwright-report/
+*.db
+*.db-wal
+*.db-shm
+.superpowers/
