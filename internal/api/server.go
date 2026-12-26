@@ -18,6 +18,7 @@ import (
 	"dnsku/internal/apply"
 	"dnsku/internal/audit"
 	"dnsku/internal/auth"
+	"dnsku/internal/blocklist"
 	"dnsku/internal/httpx"
 	"dnsku/internal/jobs"
 	"dnsku/internal/render"
@@ -36,6 +37,9 @@ type Deps struct {
 	Version       string
 	Now           func() time.Time
 	Paths         render.Paths
+	// BlocklistFetcher optionally overrides the production-scoped source
+	// fetcher (used by tests); nil uses blocklist.DefaultFetcher().
+	BlocklistFetcher *blocklist.Fetcher
 }
 
 type Server struct {
@@ -135,6 +139,11 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/blacklist/bulk", s.protectedMutation(s.handleBulkBlacklist))
 	mux.HandleFunc("PATCH /api/blacklist/{id}", s.protectedMutation(s.handlePatchBlacklist))
 	mux.HandleFunc("DELETE /api/blacklist/{id}", s.protectedMutation(s.handleDeleteBlacklist))
+	mux.HandleFunc("GET /api/blocklist/sources", s.protected(s.handleGetBlocklistSources))
+	mux.HandleFunc("POST /api/blocklist/sources", s.protectedMutation(s.handleCreateBlocklistSource))
+	mux.HandleFunc("PATCH /api/blocklist/sources/{id}", s.protectedMutation(s.handlePatchBlocklistSource))
+	mux.HandleFunc("DELETE /api/blocklist/sources/{id}", s.protectedMutation(s.handleDeleteBlocklistSource))
+	mux.HandleFunc("POST /api/blocklist/sources/{id}/test", s.protectedMutation(s.handleTestBlocklistSource))
 	mux.HandleFunc("GET /api/jobs/{id}", s.protected(s.handleGetJob))
 	mux.HandleFunc("GET /api/jobs/{id}/stream", s.protected(s.handleJobStream))
 	mux.HandleFunc("GET /api/audit", s.protected(s.handleAudit))
