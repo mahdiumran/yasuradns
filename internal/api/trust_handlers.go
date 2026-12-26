@@ -64,7 +64,11 @@ func (s *Server) handleTrustLookup(w http.ResponseWriter, r *http.Request, _ aut
 		}
 	}
 	v := protection.Precedence(domain, st.Whitelist, st.Blacklist, reader)
-	if reader == nil && v.Verdict == "allowed" && len(v.Chain) > 0 {
+	if v.CDBError != nil {
+		cdbAvailable = false
+		cdbErr = v.CDBError.Error()
+	}
+	if cdbErr != "" && v.Verdict == "allowed" && len(v.Chain) > 0 {
 		v.Chain[len(v.Chain)-1] = "CDB Komdigi: " + cdbErr
 	}
 	whitelistEntry := ""

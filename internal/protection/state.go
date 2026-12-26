@@ -250,6 +250,7 @@ type Verdict struct {
 	BlacklistedLocal bool     `json:"blacklisted_local"`
 	BlacklistedCDB   bool     `json:"blacklisted_cdb"`
 	CDBHit           string   `json:"cdb_hit,omitempty"`
+	CDBError         error    `json:"-"`
 }
 
 // Precedence evaluates the effective verdict in the product order:
@@ -285,7 +286,9 @@ func Precedence(domain string, wl []WhitelistEntry, bl []BlacklistEntry, reader 
 	}
 	if reader != nil {
 		match, _, ok, rerr := reader.LookupDomain(d)
-		if rerr == nil && ok {
+		if rerr != nil {
+			v.CDBError = rerr
+		} else if ok {
 			v.BlacklistedCDB = true
 			v.CDBHit = match
 			v.Verdict = "blacklisted_cdb"
