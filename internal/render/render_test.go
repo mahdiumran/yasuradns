@@ -132,3 +132,38 @@ func TestClassify(t *testing.T) {
 		t.Fatalf("same=%+v", act)
 	}
 }
+
+func TestRenderProtectionIncludesAndWhitelist(t *testing.T) {
+	s := baseState()
+	s.Whitelist = []configstate.WhitelistEntry{{Domain: "b.example"}, {Domain: "a.example"}}
+	files, err := Render(s, Paths{Root: "/r"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ub := string(files["/r/etc/unbound/unbound.conf"])
+	for _, want := range []string{
+		`filter-database: "/r/etc/unbound/db/blacklist.db"`,
+		`include: "/r/etc/unbound/dnsku-whitelist.conf"`,
+		`include: "/r/etc/unbound/dnsku-blacklist.conf"`,
+		`chroot: ""`,
+	} {
+		if !strings.Contains(ub, want) {
+			t.Fatalf("missing %q in:\n%s", want, ub)
+		}
+	}
+	wl := string(files["/r/etc/unbound/dnsku-whitelist.conf"])
+	ai := strings.Index(wl, `local-zone: "a.example." whitelist`)
+	bi := strings.Index(wl, `local-zone: "b.example." whitelist`)
+	if ai < 0 || bi < 0 || ai > bi {
+		t.Fatalf("whitelist not sorted:\n%s", wl)
+	}
+	bl := string(files["/r/etc/unbound/dnsku-blacklist.conf"])
+	if !strings.Contains(bl, `local-zone: "blacklist." blacklist`) {
+		t.Fatalf("blacklist zone missing:\n%s", bl)
+	}
+	s.Whitelist = append(s.Whitelist, configstate.WhitelistEntry{Domain: "c.example"})
+	files2, _ := Render(s, Paths{Root: "/r"})
+	if string(files2["/r/etc/unbound/dnsku-whitelist.conf"]) == wl {
+		t.Fatal("whitelist change not reflected in render")
+	}
+}
