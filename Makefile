@@ -1,13 +1,13 @@
 .PHONY: build test web fmt vet
 
 build:
-	CGO_ENABLED=0 go build -o bin/dnsku ./cmd/dnsku
+	GOTOOLCHAIN=local CGO_ENABLED=0 go build -o bin/dnsku ./cmd/dnsku
 
 test:
-	go test ./...
+	GOTOOLCHAIN=local go test ./...
 
 vet:
-	go vet ./...
+	GOTOOLCHAIN=local go vet ./...
 
 web:
 	cd web && npm run build

@@ -1,0 +1,67 @@
+# TRUST-NG v2 — DNS Control Plane (`dnsku`)
+
+TRUST-NG is an on-box DNS control plane for Unbound: a Go 1.25 service with an
+embedded React/TypeScript SPA, SQLite state, and a root helper exposed over a
+Unix socket using typed, closed-enum operations.
+
+## Repository layout
+
+- `cmd/dnsku` — CLI (`serve`, `helper`, `hashpw`, `version`).
+- `internal/` — API, auth, config state/render/diff/apply, helper protocol,
+  jobs/SSE, audit, embedded web UI.
+- `web/` — React 19 + Vite + Tailwind SPA (Indonesian UI, bundled fonts/assets).
+- `systemd/`, `nginx/`, `install.sh` — Debian 12 deployment artifacts.
+- `docs/superpowers/` — binding design spec and milestone plans.
+- `docs/runbook.md` — install, cutover, rollback and diagnostics.
+
+## Build and test
+
+Requirements: Go 1.25, Node 20+ for frontend builds. Use `GOTOOLCHAIN=local`
+so module operations do not bump the pinned toolchain.
+
+```sh
+GOTOOLCHAIN=local CGO_ENABLED=0 go build ./...
+GOTOOLCHAIN=local go vet ./...
+GOTOOLCHAIN=local go test ./...
+
+cd web
+npm install
+npm test
+npm run build       # writes internal/webui/dist
+npm run e2e         # Playwright against dev server
+
+cd ..
+bash -n install.sh
+```
+
+`make build` compiles `bin/dnsku` with the embedded SPA; `make test` and
+`make vet` wrap the Go commands.
+
+## Development mode
+
+```sh
+make build
+./bin/dnsku serve --dev --root /tmp/dnsku-dev --listen 127.0.0.1:8090
+```
+
+Dev mode stores the SQLite DB under `--root`, seeds `admin`/`admin`, uses a
+simulated apply environment with takeover allowed, and serves the embedded SPA.
+The SPA dev server proxies `/api` to `http://127.0.0.1:8090`.
+
+## Production install
+
+See [`docs/runbook.md`](docs/runbook.md). `install.sh` installs the helper and
+web units, helper token, nginx vhost templates and SAN TLS certificate; it
+never enables the cutover vhost automatically and never deletes legacy files.
+
+## Security model
+
+- The helper is the only root component; callers authenticate via socket peer
+  UID and a shared token (0640 `root:unbound`). Operations are a closed enum;
+  no shell interpolation is used.
+- The web process runs as `dnsku:unbound`, binds loopback, and relies on nginx
+  for TLS. Sessions are hashed at rest; CSRF headers and Origin checks protect
+  mutations; login lockout is enforced.
+- Apply pipeline: render to staging → validate → diff → snapshot → atomic
+  write → activate (reload or confirmed restart) → verify → version/rollback
+  on failure. Failed applies never report success.

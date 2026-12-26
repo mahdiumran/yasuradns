@@ -1,0 +1,28 @@
+[Unit]
+Description=TRUST-NG Control Plane privileged helper (dnsku-helper)
+Documentation=file:///usr/local/share/doc/dnsku/runbook.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+RuntimeDirectory=dnsku
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+ExecStartPre=/usr/bin/install -d -m 0750 -o root -g unbound /run/dnsku
+ExecStartPre=/usr/bin/install -m 0640 -o root -g unbound /etc/dnsku/helper.token /run/dnsku/helper.token
+ExecStart=/usr/local/sbin/dnsku helper --socket /run/dnsku/helper.sock --token-file /run/dnsku/helper.token
+Restart=always
+RestartSec=2
+NoNewPrivileges=false
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/etc/unbound /etc/tproxy.conf /etc/fail2ban /etc/client_set /etc/client6_set /etc/nginx /etc/ssh /var/lib/dnsku /run/dnsku
+# The helper intentionally performs privileged system operations through typed
+# operations only. It never accepts shell command strings from callers.
+
+[Install]
+WantedBy=multi-user.target

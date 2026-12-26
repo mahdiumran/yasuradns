@@ -6,12 +6,13 @@ import (
 	"testing"
 )
 
-func TestDistContainsPlaceholderIndex(t *testing.T) {
+func TestDistContainsBuiltSPA(t *testing.T) {
 	b, err := fs.ReadFile(Dist(), "index.html")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(b), "dnsku-placeholder") {
-		t.Fatalf("unexpected index: %s", b)
+	html := string(b)
+	if !strings.Contains(html, "TRUST-NG Control Plane") || !strings.Contains(html, `id="root"`) || !strings.Contains(html, `type="module"`) {
+		t.Fatalf("unexpected index: %s", html)
 	}
 }
