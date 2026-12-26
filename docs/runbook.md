@@ -94,6 +94,72 @@ persistent token into the runtime directory on each start.
   inspection. Restore `/etc/unbound` from `/var/lib/dnsku/versions` or backup
   if managed files were already applied.
 
+## Blocklist CDB operations, retention and fallback
+
+Blocklist state is split across:
+
+| Path | Purpose |
+|---|---|
+| `/var/lib/dnsku/blocklist/source.norm` | Normalized snapshot of the last successful upstream fetch |
+| `/var/lib/dnsku/staging/blocklist/` | Staged `blacklist.db.new`, `trust.txt` and `trust.count` before swap |
+| `/etc/unbound/db/blacklist.db` | Active CDB consumed by Unbound `filter-database` |
+| `/etc/unbound/db/blacklist.db.prev` | Previous active CDB retained for rollback (one generation by default) |
+| `/etc/unbound/db/trust.txt` | Sorted trusted-domain list exported by the build |
+| `/etc/unbound/db/trust.count` | Domain count matching the active build |
+
+**Normal update flow.** *Bangun & terapkan* (or `POST /api/blocklist/update`)
+runs the typed `blocklist.update` operation. A full fetch checks allowlisted
+HTTPS sources, normalizes entries and writes `source.norm`; a local-only
+rebuild (`{"fetch": false}`) reuses the cached `source.norm` plus the current
+manual blacklist without refetching. The pipeline validates the merged list
+before building: at least 1,000 domains, at least 100,000 bytes, no HTML/error
+page, and no shrink greater than 20% versus the previous active count. A
+staged CDB is built and validated first, then swapped atomically with
+`blacklist.db.prev`; a post-swap health probe must pass, otherwise the previous
+CDB is restored automatically and the active list stays unchanged. Validation
+or swap failures are recorded as critical `blocklist_update_failed` events and
+failed audit rows/jobs; they never report success.
+
+**Disk usage.** Upstream Komdigi lists can produce CDBs hundreds of megabytes
+in size. The active `blacklist.db`, retained `blacklist.db.prev` and a staged
+build can coexist during an update, so check free space before a manual build:
+
+```sh
+ls -lh /etc/unbound/db/blacklist.db* /var/lib/dnsku/staging/blocklist/ 2>/dev/null
+df -h /etc/unbound /var/lib/dnsku
+```
+
+Only one previous CDB is retained by default; no automatic pruning beyond
+that generation should be performed while a rollback may still be needed.
+
+**Verifying jobs and failures.** Recent run metadata is persisted in
+`blocklist_runs` and each job streams its stages (`fetch`, `normalize`,
+`merge`, `validate`, `build`, `stage-validate`, `trust`, `swap`) in the job
+log. Inspect recent failures and evidence:
+
+```sh
+sudo sqlite3 /var/lib/dnsku/dnsku.db \
+  "select id,status,health,source_count,domain_count,prev_count,build_ms,started_at,finished_at from blocklist_runs order by id desc limit 10;"
+sudo sqlite3 /var/lib/dnsku/dnsku.db \
+  "select ts,kind,severity,title,detail_json from events where kind like 'blocklist%' order by id desc limit 10;"
+```
+
+**Manual fallback/rollback.** If a swap probe fails the helper restores
+`blacklist.db` from `.prev` automatically. If you must roll back manually
+while the helper is unavailable, keep both files intact and restore the
+previous active database atomically, then reload Unbound:
+
+```sh
+sudo sha256sum /etc/unbound/db/blacklist.db /etc/unbound/db/blacklist.db.prev
+sudo install -m 0644 -o unbound -g unbound /etc/unbound/db/blacklist.db.prev /etc/unbound/db/blacklist.db.new
+sudo mv -f /etc/unbound/db/blacklist.db.new /etc/unbound/db/blacklist.db
+sudo -u unbound /usr/local/sbin/unbound-control reload
+```
+
+After rollback, rebuild trust metadata by rerunning a cached update job so
+`trust.txt` and `trust.count` match the restored CDB. Do not delete
+`blacklist.db.prev` until the restored build has been confirmed healthy.
+
 ## Diagnostics
 
 ```sh

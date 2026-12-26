@@ -7,6 +7,8 @@ export default defineConfig({
   testDir: "./e2e",
   timeout: 30_000,
   fullyParallel: false,
+  // The E2E server uses a shared SQLite DB; parallel specs would race draft revisions.
+  workers: 1,
   retries: 0,
   reporter: "list",
   use: {
@@ -19,7 +21,7 @@ export default defineConfig({
   },
   webServer: {
     command:
-      "rm -rf /tmp/dnsku-e2e && cd .. && make build && ./bin/dnsku serve --dev --root /tmp/dnsku-e2e --listen 127.0.0.1:18090",
+      "root=$(mktemp -d /tmp/dnsku-e2e.XXXXXX) && trap 'rm -rf \"$root\"' EXIT && cd .. && make build && ./bin/dnsku serve --dev --root \"$root\" --listen 127.0.0.1:18090",
     url: "http://127.0.0.1:18090/login",
     reuseExistingServer: false,
     timeout: 120_000,

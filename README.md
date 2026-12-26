@@ -18,7 +18,7 @@ Unix socket using typed, closed-enum operations.
   TRUST-NG filter-database + bloomfilter patches, reproducible build and
   directive verification.
 - `docs/superpowers/` — binding design spec and milestone plans.
-- `docs/runbook.md` — install, cutover, rollback and diagnostics.
+- `docs/runbook.md` — install, cutover, rollback, blocklist CDB operations/retention/fallback and diagnostics.
 
 ## Build and test
 
@@ -73,3 +73,8 @@ never enables the cutover vhost automatically and never deletes legacy files.
 - Apply pipeline: render to staging → validate → diff → snapshot → atomic
   write → activate (reload or confirmed restart) → verify → version/rollback
   on failure. Failed applies never report success.
+- Blocklist pipeline: fetch/normalize or cached snapshot → merge local entries
+  → content/anti-shrink validation → stage and validate a CDB → atomic swap
+  with one retained `.prev` generation → post-swap probe with automatic
+  rollback. Failed builds never replace the active list; see the runbook for
+  CDB sizes, retention and manual rollback commands.
