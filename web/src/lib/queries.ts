@@ -2,6 +2,9 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { api } from "./api";
 import type {
   AuditEntry,
+  BlacklistResponse,
+  BlocklistRunsResponse,
+  BlocklistSourcesResponse,
   ConfigDiff,
   ConfigStatus,
   Job,
@@ -9,6 +12,7 @@ import type {
   Overview,
   SessionRow,
   VersionRow,
+  WhitelistResponse,
 } from "./types";
 
 export const queryKeys = {
@@ -19,6 +23,10 @@ export const queryKeys = {
   lamanlabuh: ["lamanlabuh"] as const,
   sessions: ["sessions"] as const,
   audit: ["audit"] as const,
+  whitelist: ["protection", "whitelist"] as const,
+  blacklist: ["protection", "blacklist"] as const,
+  blocklistSources: ["protection", "blocklist", "sources"] as const,
+  blocklistRuns: ["protection", "blocklist", "runs"] as const,
 };
 
 export function useOverview() {
@@ -51,6 +59,38 @@ export function useLamanlabuh() {
   return useQuery({
     queryKey: queryKeys.lamanlabuh,
     queryFn: () => api<LamanlabuhResponse>("/api/lamanlabuh"),
+    staleTime: 0,
+  });
+}
+
+export function useWhitelist() {
+  return useQuery({
+    queryKey: queryKeys.whitelist,
+    queryFn: () => api<WhitelistResponse>("/api/whitelist"),
+    staleTime: 0,
+  });
+}
+
+export function useBlacklist() {
+  return useQuery({
+    queryKey: queryKeys.blacklist,
+    queryFn: () => api<BlacklistResponse>("/api/blacklist"),
+    staleTime: 0,
+  });
+}
+
+export function useBlocklistSources() {
+  return useQuery({
+    queryKey: queryKeys.blocklistSources,
+    queryFn: () => api<BlocklistSourcesResponse>("/api/blocklist/sources"),
+    staleTime: 0,
+  });
+}
+
+export function useBlocklistRuns(limit = 20) {
+  return useQuery({
+    queryKey: [...queryKeys.blocklistRuns, limit] as const,
+    queryFn: () => api<BlocklistRunsResponse>(`/api/blocklist/runs?limit=${limit}`),
     staleTime: 0,
   });
 }
@@ -92,6 +132,15 @@ export function useSaveLamanlabuh() {
   });
 }
 
+export async function invalidateProtection(qc: QueryClient) {
+  await Promise.all([
+    qc.invalidateQueries({ queryKey: queryKeys.whitelist }),
+    qc.invalidateQueries({ queryKey: queryKeys.blacklist }),
+    qc.invalidateQueries({ queryKey: queryKeys.blocklistSources }),
+    qc.invalidateQueries({ queryKey: queryKeys.blocklistRuns }),
+  ]);
+}
+
 export async function invalidateConfig(qc: QueryClient) {
   await Promise.all([
     qc.invalidateQueries({ queryKey: queryKeys.configStatus }),
@@ -100,6 +149,7 @@ export async function invalidateConfig(qc: QueryClient) {
     qc.invalidateQueries({ queryKey: queryKeys.versions }),
     qc.invalidateQueries({ queryKey: queryKeys.lamanlabuh }),
     qc.invalidateQueries({ queryKey: queryKeys.audit }),
+    invalidateProtection(qc),
   ]);
 }
 

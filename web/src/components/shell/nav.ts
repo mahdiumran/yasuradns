@@ -45,10 +45,10 @@ export const navGroups: NavGroup[] = [
   {
     label: "Proteksi",
     items: [
-      { label: "Whitelist", icon: ListFilter, disabled: true },
-      { label: "Blacklist", icon: ShieldBan, disabled: true },
-      { label: "Sumber Blocklist", icon: BookOpenCheck, disabled: true },
-      { label: "DB Trust+", icon: Database, disabled: true },
+      { label: "Whitelist", icon: ListFilter, to: "/whitelist" },
+      { label: "Blacklist", icon: ShieldBan, to: "/blacklist" },
+      { label: "Sumber Blocklist", icon: BookOpenCheck, to: "/blocklist/sources" },
+      { label: "DB Trust+", icon: Database, to: "/trust" },
     ],
   },
   {

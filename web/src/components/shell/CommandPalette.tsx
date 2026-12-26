@@ -1,6 +1,18 @@
 import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { GitCompareArrows, History, Home, Globe2, Search, UserRound, Zap } from "lucide-react";
+import {
+  BookOpenCheck,
+  Database,
+  GitCompareArrows,
+  History,
+  Home,
+  Globe2,
+  ListFilter,
+  Search,
+  ShieldBan,
+  UserRound,
+  Zap,
+} from "lucide-react";
 import { useConfigActions } from "../config/ConfigActions";
 import { Dialog } from "../ui/dialog";
 
@@ -32,6 +44,34 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     };
     return [
       { id: "dashboard", label: "Dashboard", hint: "Ringkasan sistem", icon: Home, run: go("/") },
+      {
+        id: "whitelist",
+        label: "Whitelist",
+        hint: "Domain yang selalu diizinkan",
+        icon: ListFilter,
+        run: go("/whitelist"),
+      },
+      {
+        id: "blacklist",
+        label: "Blacklist",
+        hint: "Domain dan URL yang diblokir",
+        icon: ShieldBan,
+        run: go("/blacklist"),
+      },
+      {
+        id: "blocklist-sources",
+        label: "Sumber Blocklist",
+        hint: "Kelola sumber daftar blokir",
+        icon: BookOpenCheck,
+        run: go("/blocklist/sources"),
+      },
+      {
+        id: "trust",
+        label: "DB Trust+",
+        hint: "Cek verdict dan cari domain",
+        icon: Database,
+        run: go("/trust"),
+      },
       { id: "lamanlabuh", label: "Lamanlabuh", hint: "Kelola IP sinkhole", icon: Globe2, run: go("/lamanlabuh") },
       { id: "history", label: "Riwayat konfigurasi", hint: "Versi dan penerapan ulang", icon: History, run: go("/config/history") },
       { id: "account", label: "Akun", hint: "Kata sandi dan sesi", icon: UserRound, run: go("/account") },

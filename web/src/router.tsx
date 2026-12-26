@@ -3,6 +3,10 @@ import { AppShell } from "./routes/__root";
 import { LoginPage } from "./routes/login";
 import { DashboardPage } from "./routes/index";
 import { LamanlabuhPage } from "./routes/lamanlabuh";
+import { WhitelistPage } from "./routes/whitelist";
+import { BlacklistPage } from "./routes/blacklist";
+import { BlocklistSourcesPage } from "./routes/blocklist-sources";
+import { TrustPage } from "./routes/trust";
 import { ConfigHistoryPage } from "./routes/config-history";
 import { AccountPage } from "./routes/account";
 
@@ -34,6 +38,30 @@ const lamanlabuhRoute = createRoute({
   component: LamanlabuhPage,
 });
 
+const whitelistRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/whitelist",
+  component: WhitelistPage,
+});
+
+const blacklistRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/blacklist",
+  component: BlacklistPage,
+});
+
+const blocklistSourcesRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/blocklist/sources",
+  component: BlocklistSourcesPage,
+});
+
+const trustRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/trust",
+  component: TrustPage,
+});
+
 const historyRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/config/history",
@@ -48,7 +76,16 @@ const accountRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   loginRoute,
-  appRoute.addChildren([dashboardRoute, lamanlabuhRoute, historyRoute, accountRoute]),
+  appRoute.addChildren([
+    dashboardRoute,
+    whitelistRoute,
+    blacklistRoute,
+    blocklistSourcesRoute,
+    trustRoute,
+    lamanlabuhRoute,
+    historyRoute,
+    accountRoute,
+  ]),
 ]);
 
 export const router = createRouter({

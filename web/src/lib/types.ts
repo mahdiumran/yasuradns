@@ -112,6 +112,152 @@ export interface AuditEntry {
   result?: string;
 }
 
+export interface WhitelistEntry {
+  id: number;
+  domain: string;
+  note?: string;
+  created_at?: string;
+  updated_at?: string;
+  conflict?: boolean;
+  conflicts?: string[];
+}
+
+export interface BlacklistEntry {
+  id: number;
+  kind: string;
+  value: string;
+  note?: string;
+  created_at?: string;
+  conflict?: boolean;
+  conflicts?: string[];
+  /** Optional metadata if the API provides it; local entries default to manual. */
+  source?: string;
+  present_in_komdigi?: boolean;
+}
+
+export interface WhitelistResponse {
+  entries: WhitelistEntry[];
+  draft_revision: number;
+}
+
+export interface BlacklistResponse {
+  entries: BlacklistEntry[];
+  draft_revision: number;
+}
+
+export interface BulkDuplicate {
+  line: number;
+  value: string;
+}
+
+export interface BulkInvalidLine {
+  line: number;
+  value: string;
+  error: string;
+}
+
+export interface BulkResponse<T = unknown> {
+  added: T[];
+  duplicates: BulkDuplicate[];
+  invalid: BulkInvalidLine[];
+  draft_revision: number;
+}
+
+export interface BlocklistSource {
+  id: number;
+  url: string;
+  enabled: boolean;
+  sort: number;
+  last_status?: string;
+  last_checked_at?: string;
+  last_latency_ms?: number;
+  last_bytes?: number;
+}
+
+export interface BlocklistSourcesResponse {
+  sources: BlocklistSource[];
+  draft_revision: number;
+}
+
+export interface SourceTestRejected {
+  line: number;
+  value: string;
+  reason: string;
+}
+
+export interface SourceTestResult {
+  source_id: number;
+  ok: boolean;
+  error?: string;
+  http_status?: number;
+  final_url?: string;
+  bytes?: number;
+  latency_ms?: number;
+  domains?: number;
+  rejected_total?: number;
+  rejected?: SourceTestRejected[];
+  last_status?: string;
+  checked_at?: string;
+}
+
+export interface BlocklistRun {
+  id: number;
+  started_at: string;
+  finished_at?: string;
+  status: string;
+  source_count: number;
+  domain_count: number;
+  prev_count: number;
+  build_ms: number;
+  health: string;
+  job_id: string;
+}
+
+export interface BlocklistRunsResponse {
+  runs: BlocklistRun[];
+}
+
+export interface BlocklistRunSummary {
+  source_count?: number;
+  domain_count?: number;
+  prev_count?: number;
+  rejected?: string[];
+  health?: string;
+  build_ms?: number;
+  rolled_back?: boolean;
+  evidence?: string;
+  error?: string;
+  code?: string;
+  run_id?: number;
+}
+
+export interface TrustLookupResult {
+  domain: string;
+  verdict: string;
+  chain: string[];
+  match?: string;
+  cdb_hit?: string;
+  whitelisted: boolean;
+  blacklisted_local: boolean;
+  blacklisted_cdb: boolean;
+  whitelist: { matched: boolean; entry?: string };
+  local: { matched: boolean; entry?: string; value?: string };
+  cdb: { available: boolean; hit: boolean; match?: string; error?: string };
+}
+
+export interface TrustSearchResult {
+  query: string;
+  limit: number;
+  timeout_ms: number;
+  returned: number;
+  matches: number;
+  truncated: boolean;
+  timed_out: boolean;
+  scanned: number;
+  elapsed_ms: number;
+  results: string[];
+}
+
 export function isIPAddress(value: string): 0 | 4 | 6 {
   const v = value.trim();
   if (!v) return 0;
