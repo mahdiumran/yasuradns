@@ -51,6 +51,23 @@ install -m 0640 -o root -g "${DNsku_GROUP}" "${TOKEN_PERSIST}" "${TOKEN_RUNTIME}
 install -d -m 0755 /usr/local/sbin
 install -m 0755 "${BIN_SRC}" /usr/local/sbin/dnsku
 
+# --- patched Unbound engine: verify or build from pinned source ------------
+if [ -f "${SCRIPT_DIR}/scripts/unbound/verify-engine.sh" ] && \
+   bash "${SCRIPT_DIR}/scripts/unbound/verify-engine.sh" /usr/local >/dev/null 2>&1; then
+  log "patched Unbound engine verified (filter-database + bloomfilter)"
+else
+  [ -f "${SCRIPT_DIR}/build-unbound.sh" ] || die "engine belum terpasang dan build-unbound.sh tidak ditemukan"
+  log "building pinned Unbound engine from source"
+  bash "${SCRIPT_DIR}/build-unbound.sh" --install
+  bash "${SCRIPT_DIR}/scripts/unbound/verify-engine.sh" /usr/local >/dev/null || \
+    die "patched Unbound verification failed"
+fi
+
+# --- Unbound supervision drop-in -------------------------------------------
+install -d -m 0755 /etc/systemd/system/unbound.service.d
+install -m 0644 "${SCRIPT_DIR}/systemd/unbound-dnsku.conf" \
+  /etc/systemd/system/unbound.service.d/10-dnsku.conf
+
 # --- TLS certificate: keep a valid SAN cert, otherwise upgrade in place -----
 install -d -m 0755 "${CERT_DIR}"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
@@ -108,6 +125,9 @@ install -m 0644 "${SCRIPT_DIR}/systemd/dnsku.service" /etc/systemd/system/dnsku.
 if command -v systemctl >/dev/null 2>&1; then
   systemctl daemon-reload
   systemctl enable dnsku-helper.service dnsku.service
+  if systemctl list-unit-files unbound.service >/dev/null 2>&1; then
+    systemctl enable unbound.service || true
+  fi
   # Restart both so upgrades pick up the new binary/token. Helper first.
   systemctl restart dnsku-helper.service
   systemctl restart dnsku.service

@@ -19,6 +19,7 @@ import (
 	"dnsku/internal/auth"
 	"dnsku/internal/config"
 	"dnsku/internal/db"
+	"dnsku/internal/engine"
 	"dnsku/internal/helper"
 	"dnsku/internal/render"
 )
@@ -137,18 +138,45 @@ func runHelper(args []string) error {
 	socket := fs.String("socket", envOr("DNSKU_HELPER_SOCKET", "/run/dnsku/helper.sock"), "unix socket path")
 	tokenFile := fs.String("token-file", envOr("DNSKU_HELPER_TOKEN", "/run/dnsku/helper.token"), "token file path")
 	staging := fs.String("staging-dir", "/var/lib/dnsku/staging", "staging directory")
+	dbPath := fs.String("db", envOr("DNSKU_DB", "/var/lib/dnsku/dnsku.db"), "sqlite database path")
+	unboundBin := fs.String("unbound-bin", envOr("DNSKU_UNBOUND_BIN", "/usr/local/sbin/unbound"), "unbound binary path")
+	checkconfBin := fs.String("checkconf-bin", envOr("DNSKU_CHECKCONF_BIN", "/usr/local/sbin/unbound-checkconf"), "unbound-checkconf path")
+	controlBin := fs.String("control-bin", envOr("DNSKU_CONTROL_BIN", "/usr/local/sbin/unbound-control"), "unbound-control path")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	sqlDB, err := db.OpenAndMigrate(ctx, *dbPath)
+	if err != nil {
+		return fmt.Errorf("open helper database: %w", err)
+	}
+	defer sqlDB.Close()
 	env := apply.LocalEnv{}
-	svc := apply.New(env, apply.Options{StagingDir: *staging})
+	checker := engine.NewChecker(env)
+	checker.UnboundBin = *unboundBin
+	checker.CheckconfBin = *checkconfBin
+	checker.ControlBin = *controlBin
+	svc := apply.New(env, apply.Options{
+		StagingDir: *staging,
+		ControlBin: *controlBin,
+		Engine:     checker,
+		Supervisor: checker,
+	})
+	evidence := engine.NewSystemEvidenceSource(env, sqlDB)
+	evidence.SystemctlBin = engine.SystemctlPath
+	updater := &engine.Updater{Runner: env, Checker: checker, SystemctlBin: engine.SystemctlPath}
 	return helper.Serve(ctx, *socket, *tokenFile, helper.Deps{
-		Applier: svc,
-		Version: config.Version,
-		Logger:  slog.Default(),
-		Env:     env,
+		Applier:      svc,
+		Version:      config.Version,
+		Logger:       slog.Default(),
+		Env:          env,
+		ControlBin:   *controlBin,
+		SystemctlBin: engine.SystemctlPath,
+		Engine:       checker,
+		Evidence:     evidence,
+		DB:           sqlDB,
+		Updater:      updater,
 	})
 }
 

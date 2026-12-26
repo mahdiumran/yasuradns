@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/subtle"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,6 +19,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"dnsku/internal/apply"
+	"dnsku/internal/engine"
 )
 
 type Deps struct {
@@ -27,6 +29,10 @@ type Deps struct {
 	Env          apply.Env
 	ControlBin   string
 	SystemctlBin string
+	Engine       *engine.Checker
+	Evidence     engine.EvidenceSource
+	DB           *sql.DB
+	Updater      *engine.Updater
 }
 
 type server struct {
@@ -64,10 +70,21 @@ func Serve(ctx context.Context, socket, tokenFile string, deps Deps) error {
 		systemctlBin: deps.SystemctlBin,
 	}
 	if s.controlBin == "" {
-		s.controlBin = "/usr/sbin/unbound-control"
+		s.controlBin = "/usr/local/sbin/unbound-control"
 	}
 	if s.systemctlBin == "" {
-		s.systemctlBin = "/usr/bin/systemctl"
+		s.systemctlBin = engine.SystemctlPath
+	}
+	if s.deps.Engine == nil {
+		s.deps.Engine = engine.NewChecker(s.deps.Env)
+	}
+	if s.deps.Evidence == nil && s.deps.DB != nil {
+		src := engine.NewSystemEvidenceSource(s.deps.Env, s.deps.DB)
+		src.SystemctlBin = s.systemctlBin
+		s.deps.Evidence = src
+	}
+	if s.deps.Updater == nil && s.deps.Env != nil {
+		s.deps.Updater = &engine.Updater{Runner: s.deps.Env, SystemctlBin: s.systemctlBin}
 	}
 	if err := os.MkdirAll(dir(socket), 0755); err != nil {
 		return err
@@ -177,16 +194,45 @@ func (s *server) handle(parent context.Context, conn net.Conn) {
 		})
 		if err != nil {
 			code := apply.ErrCode(err)
+			if code == "activation_failed" || code == "supervision_failed" || code == "probe_failed" {
+				s.recordCrashEvidence(ctx)
+			}
 			_ = writeFrame(conn, Frame{Type: "error", Code: code, Error: err.Error()})
 			return
 		}
 		s.respond(conn, res, nil)
+	case OpEngineSupport:
+		s.handleEngineSupport(ctx, conn)
+	case OpEngineSupervision:
+		s.handleEngineSupervision(ctx, conn)
+	case OpEngineStatus:
+		s.handleEngineStatus(ctx, conn)
+	case OpEngineCrash:
+		s.handleEngineCrash(ctx, conn)
+	case OpEngineUpdate:
+		s.handleEngineUpdate(ctx, conn, req)
 	case OpServiceReload:
 		out, err := s.deps.Env.Run(ctx, s.controlBin, "reload")
-		s.respond(conn, map[string]any{"ok": err == nil, "output": strings.TrimSpace(out)}, err)
+		if err == nil {
+			err = s.verifyUnboundHealth(ctx)
+		}
+		if err != nil {
+			s.recordCrashEvidence(ctx)
+			s.respond(conn, nil, &RemoteError{Code: "service_unhealthy", Message: strings.TrimSpace(out + " " + err.Error())})
+			return
+		}
+		s.respond(conn, map[string]any{"ok": true, "output": strings.TrimSpace(out)}, nil)
 	case OpServiceRestart:
 		out, err := s.deps.Env.Run(ctx, s.systemctlBin, "restart", "unbound")
-		s.respond(conn, map[string]any{"ok": err == nil, "output": strings.TrimSpace(out)}, err)
+		if err == nil {
+			err = s.verifyUnboundHealth(ctx)
+		}
+		if err != nil {
+			s.recordCrashEvidence(ctx)
+			s.respond(conn, nil, &RemoteError{Code: "service_unhealthy", Message: strings.TrimSpace(out + " " + err.Error())})
+			return
+		}
+		s.respond(conn, map[string]any{"ok": true, "output": strings.TrimSpace(out)}, nil)
 	case OpStatsDump:
 		out, err := s.deps.Env.Run(ctx, s.controlBin, "stats")
 		s.respond(conn, map[string]any{"output": out}, err)

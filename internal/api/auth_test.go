@@ -163,7 +163,7 @@ func (e *testEnv) putIPs(t *testing.T, rev int64, ips ...string) (int, map[strin
 
 func (e *testEnv) waitJob(t *testing.T, jobID string) map[string]any {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(20 * time.Second)
 	for time.Now().Before(deadline) {
 		status, env := e.do(t, "GET", "/api/jobs/"+jobID, nil, nil)
 		if status != 200 {

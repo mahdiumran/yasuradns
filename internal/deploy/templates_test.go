@@ -99,6 +99,31 @@ func TestInstallScriptSafetyAndIdempotence(t *testing.T) {
 	}
 }
 
+func TestUnboundSupervisionDropIn(t *testing.T) {
+	dropin := repoFile(t, "systemd/unbound-dnsku.conf")
+	mustContain(t, "systemd/unbound-dnsku.conf", dropin,
+		"[Unit]",
+		"[Service]",
+		"Restart=always",
+		"RestartSec=2",
+		"StartLimitIntervalSec=60",
+		"StartLimitBurst=5",
+	)
+}
+
+func TestInstallScriptEngineAndDropIn(t *testing.T) {
+	script := repoFile(t, "install.sh")
+	mustContain(t, "install.sh", script,
+		"/etc/systemd/system/unbound.service.d/10-dnsku.conf",
+		"systemd/unbound-dnsku.conf",
+		"scripts/unbound/verify-engine.sh",
+		"build-unbound.sh",
+		"--install",
+		"filter-database",
+		"bloomfilter",
+	)
+}
+
 func TestRunbookAndReadmeExist(t *testing.T) {
 	runbook := repoFile(t, "docs/runbook.md")
 	mustContain(t, "docs/runbook.md", runbook,
@@ -107,11 +132,23 @@ func TestRunbookAndReadmeExist(t *testing.T) {
 		"40444",
 		"rollback",
 		"systemctl",
+		"build-unbound.sh",
+		"verify-engine.sh",
+		"engine/unbound-version.env",
+		"/usr/local/lib/dnsku/unbound.prev",
+		"Restart=always",
+		"StartLimitBurst",
+		"engine.support_check",
+		"engine.record_crash",
+		"engine.update",
 	)
 	readme := repoFile(t, "README.md")
 	mustContain(t, "README.md", readme,
 		"TRUST-NG",
 		"go test ./...",
 		"npm run build",
+		"build-unbound.sh",
+		"engine/unbound-version.env",
+		"unbound-dnsku.conf",
 	)
 }

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"dnsku/internal/configstate"
+	"dnsku/internal/engine"
 	"dnsku/internal/render"
 )
 
@@ -69,8 +70,18 @@ type Runner interface {
 	Apply(ctx context.Context, req Request, emit func(Step)) (Result, error)
 }
 
+type EngineChecker interface {
+	Check(ctx context.Context) (engine.Support, error)
+}
+
+type Supervisor interface {
+	CheckSupervision(ctx context.Context) (engine.Supervision, error)
+}
+
 type Options struct {
 	CheckconfBin, ControlBin, SystemctlBin string
+	Engine                                 EngineChecker
+	Supervisor                             Supervisor
 	StagingDir                             string
 	BlockedProbeDomain, AllowedProbeDomain string
 	StrictAllowedProbe                     bool
@@ -85,10 +96,10 @@ type Service struct {
 
 func New(env Env, opts Options) *Service {
 	if opts.CheckconfBin == "" {
-		opts.CheckconfBin = "/usr/sbin/unbound-checkconf"
+		opts.CheckconfBin = "/usr/local/sbin/unbound-checkconf"
 	}
 	if opts.ControlBin == "" {
-		opts.ControlBin = "/usr/sbin/unbound-control"
+		opts.ControlBin = "/usr/local/sbin/unbound-control"
 	}
 	if opts.SystemctlBin == "" {
 		opts.SystemctlBin = "/usr/bin/systemctl"
@@ -143,6 +154,17 @@ func (s *Service) Apply(ctx context.Context, req Request, emit func(Step)) (Resu
 		err := &Error{Code: "restart_confirmation_required", Detail: "perubahan memerlukan restart Unbound", Reasons: activation.Reasons}
 		emitStep("guard", "error", "restart confirmation required", start, err)
 		return res, err
+	}
+
+	// engine capability preflight before any staging/production write
+	if activation.Kind != "none" && s.opts.Engine != nil {
+		start = time.Now()
+		support, err := s.opts.Engine.Check(ctx)
+		if err != nil {
+			emitStep("engine", "error", "", start, err)
+			return res, coded("engine_unsupported", "engine Unbound tidak mendukung direktif wajib: "+err.Error())
+		}
+		emitStep("engine", "ok", support.Version, start, nil)
 	}
 
 	// render stage (staging)
@@ -249,6 +271,26 @@ func (s *Service) Apply(ctx context.Context, req Request, emit func(Step)) (Resu
 		return res, coded("activation_failed", "aktivasi Unbound gagal: "+err.Error())
 	}
 	emitStep("activate", "ok", activation.Kind, start, nil)
+
+	// supervision health check after activation
+	if s.opts.Supervisor != nil {
+		start = time.Now()
+		sup, serr := s.opts.Supervisor.CheckSupervision(ctx)
+		if serr != nil || !sup.Active || !sup.Supervised {
+			detail := strings.Join(sup.Details, "; ")
+			if detail == "" && serr != nil {
+				detail = serr.Error()
+			}
+			if detail == "" {
+				detail = "unbound tidak aktif atau tidak tersupervisi"
+			}
+			emitStep("supervise", "error", detail, start, serr)
+			rollback()
+			res.Health = "failed"
+			return res, coded("supervision_failed", "Unbound tidak aktif/supervisi gagal: "+detail)
+		}
+		emitStep("supervise", "ok", sup.ActiveState+"/"+sup.Restart, start, nil)
+	}
 
 	// probe
 	start = time.Now()

@@ -105,3 +105,114 @@ sudo sqlite3 /var/lib/dnsku/dnsku.db 'select ts,actor_username,action,result,sum
 Helper socket protocol: one JSON frame per line over
 `/run/dnsku/helper.sock`, closed `op` enum, token + peer UID checks, streaming
 `step`/`log`/`result`/`error` frames. No shell command strings are accepted.
+
+## Unbound engine build, supervision and crash evidence
+
+TRUST-NG never copies or depends on a locked vendor Unbound binary. The engine
+is built from pinned upstream source plus `patches/filterdb.patch` and
+`patches/bloomfilter.patch`, then verified for both `filter-database` and all
+four `bloomfilter-*` directives.
+
+### Pinned source and reproducible build
+
+`engine/unbound-version.env` pins `UNBOUND_VERSION=1.26.0`, the upstream URL
+and the SHA-256 checksum, and names both patch files. To update the pin, change
+the version/URL/SHA-256 after inspecting the upstream release, refresh both
+patches against a clean extracted tree (`patch -p1 --dry-run` must pass), and
+re-run the build smoke test.
+
+Build prerequisites on Debian 12: `build-essential`, `libevent-dev`,
+`libssl-dev`, `curl`, `patch`, `tar`, `ca-certificates`. The release tarball
+already contains generated parser/lexer sources; both patches update them.
+
+```sh
+./build-unbound.sh --work /tmp/opencode/unbound-build --out /tmp/unbound-out
+./scripts/unbound/verify-engine.sh /tmp/unbound-out
+sudo ./build-unbound.sh --install
+```
+
+`build-unbound.sh` downloads with `curl -fsSL` to a file (never piping a
+remote script to a shell), verifies SHA-256 with `sha256sum -c`, extracts to a
+temporary directory, applies both patches, configures and builds Unbound, runs
+`unbound-checkconf` smoke checks for `filter-database:` and the four
+`bloomfilter-*` directives, copies the built binaries to `--out`, and only then
+may install. With `--install` it backs up existing `/usr/local/sbin/unbound*`
+to `/usr/local/lib/dnsku/unbound.prev/`, atomically replaces `unbound`,
+`unbound-checkconf` and `unbound-control`, and verifies the installed prefix
+again. A failed build or verification never overwrites the installed binaries.
+
+`install.sh` verifies an already-installed patched engine first; if missing or
+unsupported it invokes `build-unbound.sh --install` and dies if verification
+still fails.
+
+### Supervision drop-in
+
+`systemd/unbound-dnsku.conf` is installed as
+`/etc/systemd/system/unbound.service.d/10-dnsku.conf`:
+
+- `Restart=always`, `RestartSec=2`
+- `StartLimitIntervalSec=60`, `StartLimitBurst=5`
+
+A killed Unbound is restarted automatically; a crash loop stops after five
+attempts in 60 seconds instead of hiding forever. Check effective properties:
+
+```sh
+systemctl show unbound.service \
+  -p ActiveState -p SubState -p UnitFileState -p Restart -p RestartUSec \
+  -p StartLimitIntervalUSec -p StartLimitBurst
+systemctl is-enabled unbound.service
+```
+
+The helper runs the same typed `systemctl show` check after apply/reload/restart
+and via `engine.supervision_check` / `engine.status`; apply fails and rolls back
+if Unbound is inactive or the unit is not enabled/supervised.
+
+### Crash evidence and events
+
+When activation/restart fails or a crash/restart is recorded, the helper
+collects: service state, bounded recent journal lines (`journalctl -u unbound`,
+at most 50 lines), coredump availability under `/var/lib/systemd/coredump`,
+latest applied revision id, active job id, SHA-256 of
+`/etc/unbound/db/blacklist.db` and `.prev`, and whether a CDB swap was in
+progress. The evidence is written to the `events` table with kind
+`unbound_crash` and a title stating `Unbound crash/restart terdeteksi`;
+severity is `critical` when the service is not active or a swap was active,
+otherwise `warning`. The bounded payload survives an empty/unavailable journal.
+
+Inspect evidence:
+
+```sh
+sudo sqlite3 /var/lib/dnsku/dnsku.db \
+  "select ts,severity,title,detail_json from events where kind='unbound_crash' order by id desc limit 5;"
+sudo journalctl -u unbound -n 50 --no-pager
+```
+
+Typed helper operations supplied in M2: `engine.support_check`,
+`engine.supervision_check`, `engine.status`, `engine.record_crash`, and
+`engine.update`. Unsupported binaries are rejected with `engine_unsupported`
+before any apply write; apply also performs the support preflight before
+staging/production writes.
+
+### Engine update and previous-binary rollback
+
+`engine.update` (typed payload `{"candidate_dir":"/path/to/out"}`) validates a
+candidate directory containing executable `unbound`, `unbound-checkconf` and
+`unbound-control` with the same checkconf probes before touching the installed
+set. On success it backs up current binaries to
+`/usr/local/lib/dnsku/unbound.prev/`, installs atomically with fsync, restarts
+`unbound` via `/usr/bin/systemctl restart unbound`, then checks the installed
+binaries and supervision. If installation verification, restart, or health
+check fails it restores the previous binaries, restarts Unbound again and
+reports `rolled_back: true`; the operation also records `engine_update` event
+and audit rows.
+
+Manual rollback (if the helper is unavailable):
+
+```sh
+sudo systemctl stop unbound
+sudo install -m 0755 /usr/local/lib/dnsku/unbound.prev/unbound /usr/local/sbin/unbound
+sudo install -m 0755 /usr/local/lib/dnsku/unbound.prev/unbound-checkconf /usr/local/sbin/unbound-checkconf
+sudo install -m 0755 /usr/local/lib/dnsku/unbound.prev/unbound-control /usr/local/sbin/unbound-control
+sudo systemctl start unbound
+sudo /root/opencode/dnsku/scripts/unbound/verify-engine.sh /usr/local
+```

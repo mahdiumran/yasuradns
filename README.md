@@ -8,9 +8,15 @@ Unix socket using typed, closed-enum operations.
 
 - `cmd/dnsku` — CLI (`serve`, `helper`, `hashpw`, `version`).
 - `internal/` — API, auth, config state/render/diff/apply, helper protocol,
-  jobs/SSE, audit, embedded web UI.
+  jobs/SSE, audit, embedded web UI, and `internal/engine` (Unbound support
+  checks, supervision verification, crash evidence, verified binary updates).
 - `web/` — React 19 + Vite + Tailwind SPA (Indonesian UI, bundled fonts/assets).
-- `systemd/`, `nginx/`, `install.sh` — Debian 12 deployment artifacts.
+- `systemd/`, `nginx/`, `install.sh` — Debian 12 deployment artifacts,
+  including `systemd/unbound-dnsku.conf` (Unbound supervision drop-in).
+- `engine/unbound-version.env`, `patches/`, `build-unbound.sh`,
+  `scripts/unbound/verify-engine.sh` — pinned Unbound 1.26 source checksum,
+  TRUST-NG filter-database + bloomfilter patches, reproducible build and
+  directive verification.
 - `docs/superpowers/` — binding design spec and milestone plans.
 - `docs/runbook.md` — install, cutover, rollback and diagnostics.
 
@@ -31,7 +37,9 @@ npm run build       # writes internal/webui/dist
 npm run e2e         # Playwright against dev server
 
 cd ..
-bash -n install.sh
+bash -n install.sh build-unbound.sh scripts/unbound/verify-engine.sh
+./build-unbound.sh --work /tmp/opencode/unbound-build
+./scripts/unbound/verify-engine.sh /tmp/opencode/unbound-build/out
 ```
 
 `make build` compiles `bin/dnsku` with the embedded SPA; `make test` and
