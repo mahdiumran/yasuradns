@@ -17,6 +17,7 @@ import (
 	"dnsku/internal/api"
 	"dnsku/internal/apply"
 	"dnsku/internal/auth"
+	"dnsku/internal/blocklist"
 	"dnsku/internal/config"
 	"dnsku/internal/db"
 	"dnsku/internal/engine"
@@ -73,6 +74,7 @@ func serve(args []string) error {
 	defer d.Close()
 
 	var applier apply.Runner
+	var blocklistRunner blocklist.Executor
 	allowTakeover := false
 	paths := render.Paths{Root: root}
 	if cfg.Dev {
@@ -95,17 +97,20 @@ func serve(args []string) error {
 		if err != nil {
 			return fmt.Errorf("read helper token: %w", err)
 		}
-		applier = &helper.Client{Socket: cfg.HelperSocket, Token: strings.TrimSpace(string(tok))}
+		client := &helper.Client{Socket: cfg.HelperSocket, Token: strings.TrimSpace(string(tok))}
+		applier = client
+		blocklistRunner = client
 	}
 	csrfSecret := []byte(os.Getenv("DNSKU_CSRF_SECRET"))
 	srv := api.New(api.Deps{
-		DB:            d,
-		Applier:       applier,
-		CSRFSecret:    csrfSecret,
-		Dev:           cfg.Dev,
-		AllowTakeover: allowTakeover,
-		Version:       cfg.Version,
-		Paths:         paths,
+		DB:              d,
+		Applier:         applier,
+		CSRFSecret:      csrfSecret,
+		Dev:             cfg.Dev,
+		AllowTakeover:   allowTakeover,
+		Version:         cfg.Version,
+		Paths:           paths,
+		BlocklistRunner: blocklistRunner,
 	})
 	httpSrv := &http.Server{
 		Addr:              cfg.Listen,

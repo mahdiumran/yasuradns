@@ -56,7 +56,8 @@ func (e *SwapError) Error() string {
 	return e.Code
 }
 
-func (e *SwapError) Unwrap() error { return e.Err }
+func (e *SwapError) Unwrap() error       { return e.Err }
+func (e *SwapError) ProblemCode() string { return e.Code }
 
 func swapErr(code, detail string, err error) *SwapError {
 	return &SwapError{Code: code, Detail: detail, Err: err}

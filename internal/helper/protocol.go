@@ -77,6 +77,7 @@ type RemoteError struct {
 	Message string
 }
 
+func (e *RemoteError) ProblemCode() string { return e.Code }
 func (e *RemoteError) Error() string {
 	if e.Code != "" {
 		return e.Code + ": " + e.Message

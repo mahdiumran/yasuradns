@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"dnsku/internal/apply"
+	"dnsku/internal/blocklist"
 )
 
 type Client struct {
@@ -59,6 +60,72 @@ func (c *Client) Apply(ctx context.Context, req apply.Request, emit func(apply.S
 		return apply.Result{}, err
 	}
 	return apply.Result{}, fmt.Errorf("helper closed connection without result")
+}
+
+func (c *Client) Run(ctx context.Context, opts blocklist.RunOptions, emit func(string)) (blocklist.RunSummary, error) {
+	if emit == nil {
+		emit = func(string) {}
+	}
+	req := Request{
+		Op:    OpBlocklistUpd,
+		Token: c.Token,
+		In: mustJSON(BlocklistUpdateInput{
+			Sources:         opts.Sources,
+			LocalBlacklist:  opts.LocalBlacklist,
+			SourceCachePath: opts.SourceCachePath,
+			StagingDir:      opts.StagingDir,
+			CDBTarget:       opts.CDBTarget,
+			CDBPrev:         opts.CDBPrev,
+			MinDomains:      opts.MinDomains,
+			MinBytes:        opts.MinBytes,
+			AntiShrinkPct:   opts.AntiShrinkPct,
+			Fetch:           opts.Fetch,
+			JobID:           opts.JobID,
+			ActorID:         opts.ActorID,
+		}),
+	}
+	conn, err := c.dial(ctx)
+	if err != nil {
+		return blocklist.RunSummary{}, err
+	}
+	defer conn.Close()
+	if deadline, ok := ctx.Deadline(); ok {
+		_ = conn.SetDeadline(deadline)
+	}
+	if err := writeFrame(conn, req); err != nil {
+		return blocklist.RunSummary{}, err
+	}
+	sc := bufio.NewScanner(conn)
+	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
+	for sc.Scan() {
+		var f Frame
+		if err := json.Unmarshal(sc.Bytes(), &f); err != nil {
+			return blocklist.RunSummary{}, fmt.Errorf("decode frame: %w", err)
+		}
+		switch f.Type {
+		case "log":
+			emit(f.Text)
+		case "error":
+			return blocklist.RunSummary{}, &RemoteError{Code: f.Code, Message: f.Error}
+		case "result":
+			var sum blocklist.RunSummary
+			if f.Result != nil {
+				if err := json.Unmarshal(*f.Result, &sum); err != nil {
+					return blocklist.RunSummary{}, err
+				}
+			}
+			return sum, nil
+		}
+	}
+	if err := sc.Err(); err != nil {
+		return blocklist.RunSummary{}, err
+	}
+	return blocklist.RunSummary{}, fmt.Errorf("helper closed connection without result")
+}
+
+func mustJSON(v any) json.RawMessage {
+	b, _ := json.Marshal(v)
+	return b
 }
 
 func (c *Client) dial(ctx context.Context) (net.Conn, error) {

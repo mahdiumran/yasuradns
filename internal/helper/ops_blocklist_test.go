@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"dnsku/internal/apply"
 	"dnsku/internal/blocklist"
@@ -167,5 +168,90 @@ func TestHelperCDBRollback(t *testing.T) {
 	var re *RemoteError
 	if !errors.As(err, &re) || re.Code != "rollback_failed" {
 		t.Fatalf("err=%v", err)
+	}
+}
+
+func TestHelperBlocklistUpdatePipelineAndFailureEvent(t *testing.T) {
+	dir := t.TempDir()
+	sqlDB, err := db.OpenAndMigrate(context.Background(), filepath.Join(dir, "h.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sqlDB.Close()
+	if _, err := sqlDB.Exec(`INSERT INTO lamanlabuh_ips(ip,family,enabled,sort) VALUES('10.10.10.10','v4',1,0)`); err != nil {
+		t.Fatal(err)
+	}
+	cache := filepath.Join(dir, "source.norm")
+	if err := os.WriteFile(cache, []byte("a.example\nb.example\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(dir, "db/blacklist.db")
+	staging := filepath.Join(dir, "staging/blocklist")
+	env := &apply.SimulatedEnv{ProbeAnswers: map[string][]string{"a.example": {"10.10.10.10"}}}
+	c, stop := testServer(t, Deps{Env: env, DB: sqlDB})
+	defer stop()
+	opts := blocklist.RunOptions{
+		LocalBlacklist:  []blocklist.BlacklistEntry{{Kind: "domain", Value: "manual.example"}},
+		SourceCachePath: cache,
+		StagingDir:      staging,
+		CDBTarget:       target,
+		CDBPrev:         target + ".prev",
+		MinDomains:      2,
+		MinBytes:        10,
+		AntiShrinkPct:   20,
+		Fetch:           false,
+		JobID:           "job-upd-1",
+		ActorID:         7,
+	}
+	var lines []string
+	ctx1, cancel1 := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel1()
+	sum, err := c.Run(ctx1, opts, func(s string) { lines = append(lines, s) })
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if sum.Health != "ok" || sum.DomainCount != 3 || sum.SourceCount != 0 || len(lines) < 5 {
+		t.Fatalf("summary=%+v lines=%v", sum, lines)
+	}
+	active, _ := os.ReadFile(target)
+	if len(active) < 2048 {
+		t.Fatalf("active CDB size=%d", len(active))
+	}
+	count, _ := os.ReadFile(filepath.Join(filepath.Dir(target), "trust.count"))
+	if string(count) != "3\n" {
+		t.Fatalf("trust.count=%q", count)
+	}
+	var kind, severity string
+	if err := sqlDB.QueryRow(`SELECT kind, severity FROM events WHERE kind='blocklist_update'`).Scan(&kind, &severity); err != nil {
+		t.Fatal(err)
+	}
+	if severity != "info" {
+		t.Fatalf("event=%s/%s", kind, severity)
+	}
+	var auditResult string
+	if err := sqlDB.QueryRow(`SELECT result FROM audit WHERE action='blocklist.update' AND job_id='job-upd-1'`).Scan(&auditResult); err != nil || auditResult != "ok" {
+		t.Fatalf("audit result=%q err=%v", auditResult, err)
+	}
+
+	// Probe failure restores the active CDB and records a critical event.
+	before := append([]byte(nil), active...)
+	env.ProbeAnswers = map[string][]string{"a.example": {"192.0.2.99"}}
+	ctx2, cancel2 := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel2()
+	_, err = c.Run(ctx2, opts, nil)
+	var re *RemoteError
+	if !errors.As(err, &re) || re.Code != "probe_failed" {
+		t.Fatalf("err=%v", err)
+	}
+	got, _ := os.ReadFile(target)
+	if !bytes.Equal(got, before) {
+		t.Fatal("active CDB not restored on helper probe failure")
+	}
+	var failedDetail string
+	if err := sqlDB.QueryRow(`SELECT detail_json FROM events WHERE kind='blocklist_update_failed' ORDER BY id DESC LIMIT 1`).Scan(&failedDetail); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(failedDetail, "probe_failed") {
+		t.Fatalf("failed detail=%s", failedDetail)
 	}
 }

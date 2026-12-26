@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"path/filepath"
 	"sort"
 	"time"
 
@@ -53,10 +54,35 @@ type CDBRollbackResult struct {
 	SHA256   string `json:"sha256"`
 }
 
+type BlocklistUpdateInput struct {
+	Sources         []blocklist.BlocklistSource `json:"sources"`
+	LocalBlacklist  []blocklist.BlacklistEntry  `json:"local_blacklist"`
+	SourceCachePath string                      `json:"source_cache_path"`
+	StagingDir      string                      `json:"staging_dir"`
+	CDBTarget       string                      `json:"cdb_target"`
+	CDBPrev         string                      `json:"cdb_prev"`
+	MinDomains      int                         `json:"min_domains"`
+	MinBytes        int                         `json:"min_bytes"`
+	AntiShrinkPct   int                         `json:"anti_shrink_pct"`
+	Fetch           bool                        `json:"fetch"`
+	ProbeDomain     string                      `json:"probe_domain,omitempty"`
+	AllowedDomain   string                      `json:"allowed_domain,omitempty"`
+	ExpectedIP      string                      `json:"expected_ip,omitempty"`
+	JobID           string                      `json:"job_id,omitempty"`
+	ActorID         int64                       `json:"actor_id,omitempty"`
+}
+
 func mapBlocklistError(err error) error {
 	var se *blocklist.SwapError
 	if errors.As(err, &se) {
 		return &RemoteError{Code: se.Code, Message: se.Error()}
+	}
+	var re *blocklist.RunError
+	if errors.As(err, &re) {
+		return &RemoteError{Code: re.Code, Message: re.Error()}
+	}
+	if code := blocklist.ErrorCode(err); code != "" {
+		return &RemoteError{Code: code, Message: err.Error()}
 	}
 	return err
 }
@@ -294,4 +320,109 @@ func (s *server) handleCDBRollback(ctx context.Context, conn net.Conn, req Reque
 		return
 	}
 	s.respond(conn, CDBRollbackResult{Restored: true, SHA256: sha}, nil)
+}
+
+func (s *server) handleBlocklistUpdate(ctx context.Context, conn net.Conn, req Request) {
+	var in BlocklistUpdateInput
+	if err := decodeIn(req.In, &in); err != nil {
+		s.respond(conn, nil, err)
+		return
+	}
+	s.applyDefaultsToUpdateInput(&in)
+	if !s.applyMu.TryLock() {
+		s.respond(conn, nil, &RemoteError{Code: "busy", Message: "operasi mutasi lain sedang berjalan"})
+		return
+	}
+	defer s.applyMu.Unlock()
+
+	stagedCDB := filepath.Join(in.StagingDir, "blacklist.db.new")
+	probe := func(pctx context.Context) error {
+		p, err := s.cdbProbe(pctx, CDBSwapInput{
+			StagedCDB:     stagedCDB,
+			TargetPath:    in.CDBTarget,
+			PrevPath:      in.CDBPrev,
+			ProbeDomain:   in.ProbeDomain,
+			AllowedDomain: in.AllowedDomain,
+			ExpectedIP:    in.ExpectedIP,
+		})
+		if err != nil {
+			return err
+		}
+		if p == nil {
+			return nil
+		}
+		return p(pctx)
+	}
+	emit := func(text string) {
+		_ = writeFrame(conn, Frame{Type: "log", Text: text})
+	}
+	summary, err := blocklist.Run(ctx, blocklist.RunOptions{
+		Sources:         in.Sources,
+		LocalBlacklist:  in.LocalBlacklist,
+		SourceCachePath: in.SourceCachePath,
+		StagingDir:      in.StagingDir,
+		CDBTarget:       in.CDBTarget,
+		CDBPrev:         in.CDBPrev,
+		MinDomains:      in.MinDomains,
+		MinBytes:        in.MinBytes,
+		AntiShrinkPct:   in.AntiShrinkPct,
+		Fetch:           in.Fetch,
+		Fetcher:         blocklist.DefaultFetcher(),
+		Probe:           probe,
+		Owner:           "unbound:unbound",
+		JobID:           in.JobID,
+		ActorID:         in.ActorID,
+	}, emit)
+	s.recordBlocklistUpdateOutcome(ctx, in, summary, err)
+	if err != nil {
+		s.respond(conn, nil, mapBlocklistError(err))
+		return
+	}
+	s.respond(conn, summary, nil)
+}
+
+func (s *server) applyDefaultsToUpdateInput(in *BlocklistUpdateInput) {
+	if in.SourceCachePath == "" {
+		in.SourceCachePath = "/var/lib/dnsku/blocklist/source.norm"
+	}
+	if in.StagingDir == "" {
+		in.StagingDir = "/var/lib/dnsku/staging/blocklist"
+	}
+	if in.CDBTarget == "" {
+		in.CDBTarget = "/etc/unbound/db/blacklist.db"
+	}
+	if in.CDBPrev == "" {
+		in.CDBPrev = in.CDBTarget + ".prev"
+	}
+}
+
+func (s *server) recordBlocklistUpdateOutcome(ctx context.Context, in BlocklistUpdateInput, sum blocklist.RunSummary, runErr error) {
+	if s.deps.DB == nil {
+		return
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	detail, _ := json.Marshal(map[string]any{
+		"summary":   sum,
+		"error":     errorString(runErr),
+		"code":      blocklist.ErrorCode(runErr),
+		"job_id":    in.JobID,
+		"fetch":     in.Fetch,
+		"staging":   in.StagingDir,
+		"target":    in.CDBTarget,
+		"prev":      in.CDBPrev,
+		"timestamp": now,
+	})
+	if runErr != nil {
+		_, _ = s.deps.DB.ExecContext(ctx,
+			`INSERT INTO events(ts, kind, severity, title, detail_json) VALUES(?,?,?,?,?)`,
+			now, "blocklist_update_failed", "critical", "Pembaruan blocklist gagal", string(detail))
+	} else {
+		_, _ = s.deps.DB.ExecContext(ctx,
+			`INSERT INTO events(ts, kind, severity, title, detail_json) VALUES(?,?,?,?,?)`,
+			now, "blocklist_update", "info", "Pembaruan blocklist selesai", string(detail))
+	}
+	_, _ = s.deps.DB.ExecContext(ctx,
+		`INSERT INTO audit(ts, actor_id, ip, action, entity, entity_id, summary, job_id, after_json, result) VALUES(?,?,?,?,?,?,?,?,?,?)`,
+		now, in.ActorID, "", "blocklist.update", "blacklist.db", in.CDBTarget,
+		"pembaruan blocklist", in.JobID, string(detail), resultString(runErr))
 }

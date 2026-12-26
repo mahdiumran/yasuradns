@@ -40,6 +40,12 @@ type Deps struct {
 	// BlocklistFetcher optionally overrides the production-scoped source
 	// fetcher (used by tests); nil uses blocklist.DefaultFetcher().
 	BlocklistFetcher *blocklist.Fetcher
+	// BlocklistRunner optionally overrides the in-process blocklist pipeline
+	// (production uses helper.Client; tests may inject failures).
+	BlocklistRunner blocklist.Executor
+	// BlocklistProbe optionally overrides the post-swap probe of the
+	// in-process pipeline (used by tests).
+	BlocklistProbe func(context.Context) error
 }
 
 type Server struct {
@@ -144,6 +150,9 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("PATCH /api/blocklist/sources/{id}", s.protectedMutation(s.handlePatchBlocklistSource))
 	mux.HandleFunc("DELETE /api/blocklist/sources/{id}", s.protectedMutation(s.handleDeleteBlocklistSource))
 	mux.HandleFunc("POST /api/blocklist/sources/{id}/test", s.protectedMutation(s.handleTestBlocklistSource))
+	mux.HandleFunc("POST /api/blocklist/update", s.protectedMutation(s.handleBlocklistUpdate))
+	mux.HandleFunc("GET /api/blocklist/runs", s.protected(s.handleListBlocklistRuns))
+	mux.HandleFunc("GET /api/blocklist/runs/{id}", s.protected(s.handleGetBlocklistRun))
 	mux.HandleFunc("GET /api/jobs/{id}", s.protected(s.handleGetJob))
 	mux.HandleFunc("GET /api/jobs/{id}/stream", s.protected(s.handleJobStream))
 	mux.HandleFunc("GET /api/audit", s.protected(s.handleAudit))
