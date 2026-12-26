@@ -140,6 +140,8 @@ func (w *Writer) Close() error {
 type Reader struct {
 	data []byte
 	path string
+	f    *os.File
+	size int64
 }
 
 func Open(path string) (*Reader, error) {
@@ -157,7 +159,69 @@ func Open(path string) (*Reader, error) {
 	return r, nil
 }
 
-func (r *Reader) Close() error { r.data = nil; return nil }
+func (r *Reader) Close() error {
+	if r == nil {
+		return nil
+	}
+	var err error
+	if r.f != nil {
+		err = r.f.Close()
+		r.f = nil
+	}
+	r.data = nil
+	return err
+}
+
+// OpenFast opens a CDB for O(1) file-backed lookups without loading or
+// walking the entire database. It validates the header structure only and is
+// suitable for very large active filter databases. Full structural validation
+// remains available through Open/ValidateStaged.
+func OpenFast(path string) (*Reader, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	st, err := f.Stat()
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+	if !st.Mode().IsRegular() {
+		f.Close()
+		return nil, fmt.Errorf("cdb %s: not a regular file", path)
+	}
+	size := st.Size()
+	if size < headerSize {
+		f.Close()
+		return nil, fmt.Errorf("cdb %s: file too short (%d bytes)", path, size)
+	}
+	header := make([]byte, headerSize)
+	if _, err := f.ReadAt(header, 0); err != nil {
+		f.Close()
+		return nil, err
+	}
+	for t := 0; t < tableCount; t++ {
+		off := t * 8
+		pos := binary.LittleEndian.Uint32(header[off : off+4])
+		slots := binary.LittleEndian.Uint32(header[off+4 : off+8])
+		if slots == 0 {
+			if pos != 0 && pos < headerSize {
+				f.Close()
+				return nil, fmt.Errorf("cdb: invalid header table %d", t)
+			}
+			continue
+		}
+		if slots&(slots-1) != 0 {
+			f.Close()
+			return nil, fmt.Errorf("cdb: hash table %d slot count %d not power of two", t, slots)
+		}
+		if pos < headerSize || uint64(pos)+uint64(slots)*8 > uint64(size) {
+			f.Close()
+			return nil, fmt.Errorf("cdb: hash table %d out of bounds", t)
+		}
+	}
+	return &Reader{path: path, f: f, size: size}, nil
+}
 
 func (r *Reader) validate() error {
 	size := len(r.data)
@@ -203,8 +267,11 @@ func (r *Reader) validate() error {
 }
 
 func (r *Reader) Get(key []byte) ([]byte, bool, error) {
-	if r == nil || len(r.data) == 0 {
+	if r == nil || (r.f == nil && len(r.data) == 0) {
 		return nil, false, errors.New("cdb reader closed")
+	}
+	if r.f != nil {
+		return r.getFile(key)
 	}
 	if len(r.data) < headerSize {
 		return nil, false, errors.New("cdb truncated")
@@ -247,6 +314,80 @@ func (r *Reader) Get(key []byte) ([]byte, bool, error) {
 			copy(cp, val)
 			return cp, true, nil
 		}
+	}
+	return nil, false, nil
+}
+
+func (r *Reader) readAt(off int64, n int) ([]byte, error) {
+	if off < 0 || int64(n) < 0 || off+int64(n) > r.size {
+		return nil, errors.New("cdb record out of bounds")
+	}
+	buf := make([]byte, n)
+	if n == 0 {
+		return buf, nil
+	}
+	if _, err := r.f.ReadAt(buf, off); err != nil {
+		return nil, err
+	}
+	return buf, nil
+}
+
+func keyHashAt(data []byte) (uint32, uint32) {
+	return binary.LittleEndian.Uint32(data[0:4]), binary.LittleEndian.Uint32(data[4:8])
+}
+
+func (r *Reader) getFile(key []byte) ([]byte, bool, error) {
+	head, err := r.readAt(0, headerSize)
+	if err != nil {
+		return nil, false, err
+	}
+	h := cdbHash(key)
+	off := int(h%tableCount) * 8
+	pos, slots := keyHashAt(head[off : off+8])
+	if pos == 0 || slots == 0 {
+		return nil, false, nil
+	}
+	if uint64(pos)+uint64(slots)*8 > uint64(r.size) {
+		return nil, false, errors.New("cdb hash table out of bounds")
+	}
+	slot := uint32(h>>8) % slots
+	for i := uint32(0); i < slots; i++ {
+		idx := (slot + i) % slots
+		ent, eerr := r.readAt(int64(pos)+int64(idx)*8, 8)
+		if eerr != nil {
+			return nil, false, eerr
+		}
+		sh, spos := keyHashAt(ent)
+		if spos == 0 {
+			return nil, false, nil
+		}
+		if sh != h {
+			continue
+		}
+		recHead, rerr := r.readAt(int64(spos), 8)
+		if rerr != nil {
+			return nil, false, rerr
+		}
+		klen, dlen := keyHashAt(recHead)
+		if klen > 1024 || dlen > 1<<20 {
+			return nil, false, errors.New("cdb record too large")
+		}
+		end := uint64(spos) + 8 + uint64(klen) + uint64(dlen)
+		if end > uint64(r.size) {
+			return nil, false, errors.New("cdb record truncated")
+		}
+		kb, kerr := r.readAt(int64(spos)+8, int(klen))
+		if kerr != nil {
+			return nil, false, kerr
+		}
+		if string(kb) != string(key) {
+			continue
+		}
+		val, verr := r.readAt(int64(spos)+8+int64(klen), int(dlen))
+		if verr != nil {
+			return nil, false, verr
+		}
+		return val, true, nil
 	}
 	return nil, false, nil
 }

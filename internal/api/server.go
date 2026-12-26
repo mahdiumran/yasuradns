@@ -153,6 +153,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/blocklist/update", s.protectedMutation(s.handleBlocklistUpdate))
 	mux.HandleFunc("GET /api/blocklist/runs", s.protected(s.handleListBlocklistRuns))
 	mux.HandleFunc("GET /api/blocklist/runs/{id}", s.protected(s.handleGetBlocklistRun))
+	mux.HandleFunc("GET /api/trust/lookup", s.protected(s.handleTrustLookup))
+	mux.HandleFunc("POST /api/trust/search", s.protectedMutation(s.handleTrustSearch))
 	mux.HandleFunc("GET /api/jobs/{id}", s.protected(s.handleGetJob))
 	mux.HandleFunc("GET /api/jobs/{id}/stream", s.protected(s.handleJobStream))
 	mux.HandleFunc("GET /api/audit", s.protected(s.handleAudit))

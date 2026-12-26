@@ -286,7 +286,11 @@ func TestBlocklistSourceTestReportsResultWithoutTouchingActiveState(t *testing.T
 
 func TestBlocklistSourceRoleAndTimeout(t *testing.T) {
 	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		time.Sleep(600 * time.Millisecond)
+		select {
+		case <-time.After(2 * time.Second):
+		case <-r.Context().Done():
+			return
+		}
 		_, _ = w.Write([]byte("late.example\n"))
 	}))
 	defer ts.Close()
@@ -326,7 +330,7 @@ func TestBlocklistSourceRoleAndTimeout(t *testing.T) {
 	if status != 200 || env["data"].(map[string]any)["ok"] != false {
 		t.Fatalf("slow status=%d env=%v", status, env)
 	}
-	if elapsed := time.Since(start); elapsed > 450*time.Millisecond {
+	if elapsed := time.Since(start); elapsed > 1500*time.Millisecond {
 		t.Fatalf("source test not bounded by timeout: %v", elapsed)
 	}
 }

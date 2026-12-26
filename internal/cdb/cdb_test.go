@@ -167,3 +167,60 @@ func mustWire(t *testing.T, d string) []byte {
 
 // ReadAt is a tiny helper to exercise non-cdb path errors in tests.
 func ReadAt(path string) ([]byte, error) { return os.ReadFile(path) }
+
+func TestOpenFastMatchesReaderWithoutFullScan(t *testing.T) {
+	var buf bytes.Buffer
+	w := NewWriter(&buf)
+	for domain, val := range map[string]string{"example.com": "", "deep.other.test": "v", "a.example.com": "x"} {
+		k, err := WireKey(domain)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Add(k, []byte(val)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	p := filepath.Join(dir, "fast.cdb")
+	if err := os.WriteFile(p, buf.Bytes(), 0644); err != nil {
+		t.Fatal(err)
+	}
+	r, err := OpenFast(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		query string
+		match string
+		ok    bool
+	}{
+		{"example.com", "example.com", true},
+		{"x.deep.other.test", "deep.other.test", true},
+		{"a.example.com", "a.example.com", true},
+		{"missing.test", "", false},
+	} {
+		match, _, ok, lerr := r.LookupDomain(tc.query)
+		if lerr != nil || ok != tc.ok || match != tc.match {
+			t.Fatalf("LookupDomain(%q)=%q ok=%v err=%v", tc.query, match, ok, lerr)
+		}
+	}
+	key := mustWire(t, "a.example.com")
+	val, ok, err := r.Get(key)
+	if err != nil || !ok || string(val) != "x" {
+		t.Fatalf("Get=%q ok=%v err=%v", val, ok, err)
+	}
+	if err := r.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := r.Get(key); err == nil {
+		t.Fatal("expected closed error")
+	}
+	short := filepath.Join(dir, "short.cdb")
+	_ = os.WriteFile(short, buf.Bytes()[:100], 0644)
+	if _, err := OpenFast(short); err == nil {
+		t.Fatal("expected short file error")
+	}
+}
