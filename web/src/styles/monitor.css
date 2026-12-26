@@ -1,0 +1,86 @@
+/* M6 monitoring screens */
+.segmented { display: flex; flex-wrap: wrap; gap: 6px; }
+.segmented .btn[aria-pressed="true"] { background: var(--primary-weak); color: var(--primary); border-color: var(--primary); }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.time-chart { width: 100%; min-height: 160px; }
+.time-chart .u-legend { font-size: 12px; color: var(--text-muted); }
+.total-box { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
+.total-box strong { font-size: 28px; line-height: 1.1; }
+.donut { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.donut-svg { width: 130px; height: 130px; flex: 0 0 130px; }
+.donut-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.donut-legend li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.donut-swatch { width: 10px; height: 10px; border-radius: 3px; }
+.timeline { list-style: none; margin: 0 0 14px; padding: 0; }
+.timeline li { padding: 10px 0 10px 14px; border-left: 2px solid var(--border); display: flex; flex-direction: column; gap: 3px; }
+.timeline li[data-kind="job"] { border-left-color: var(--info); }
+.timeline li[data-kind="event"] { border-left-color: var(--warning); }
+.timeline-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.timeline p { margin: 0; }
+.link-btn { background: none; border: 0; padding: 0; color: var(--info); cursor: pointer; font: inherit; text-decoration: underline; }
+.dashboard-grid-even { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+.dashboard-grid-even > .card { display: flex; flex-direction: column; }
+.dashboard-grid-even > .card > .card-body { flex: 1; }
+.resource-grid-fill { height: 100%; }
+.resource-grid-compact { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* Keamanan */
+.sec-section { display: flex; flex-direction: column; gap: 12px; }
+.sec-section-head h2 { margin: 6px 0 0; font-size: 16px; font-weight: 700; }
+.sec-section-head p { margin: 3px 0 0; color: var(--text-muted); font-size: 12.5px; }
+.sec-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.sec-field-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.sec-field-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.sec-field-grid .hint, .sec-switch-row .hint, .sec-form-footer .hint { margin: 4px 0 0; display: block; }
+.sec-switch-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); }
+.sec-form-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.sec-form-footer .hint { margin: 0; display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.sec-inline-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto; gap: 12px; align-items: end; }
+.sec-port-current { display: flex; align-items: baseline; justify-content: space-between; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); }
+.sec-port-current strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+.sec-warn-list { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 3px; }
+.sec-port-chip { margin-right: 4px; padding: 1px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-2); font-size: 11.5px; }
+@media (max-width: 820px) {
+  .sec-grid, .sec-inline-form { grid-template-columns: minmax(0, 1fr); }
+  .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dashboard-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 480px) {
+  .sec-field-grid, .sec-field-grid-2 { grid-template-columns: minmax(0, 1fr); }
+  .stat-grid, .resource-grid { grid-template-columns: minmax(0, 1fr); }
+}
+.reset-history-row { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; font-size: 13px; }
+
+/* ---------- Dokumentasi ---------- */
+/* The page fills the viewport and only the guide scrolls, so the header stays put with or without the pending tray. */
+.app-main:has(.docs-page) { height: 100vh; height: 100dvh; }
+.page-container:has(.docs-page) { display: flex; min-height: 0; padding-bottom: 0; }
+.docs-page { flex: 1; min-width: 0; min-height: 0; }
+.docs-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: 230px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 18px; }
+.docs-side { min-height: 0; display: flex; flex-direction: column; gap: 10px; padding-bottom: 24px; }
+.docs-side .protection-search { flex: none; max-width: none; }
+.docs-toc { display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow-y: auto; }
+.docs-toc button { padding: 7px 10px; border: 0; border-radius: 7px; background: none; color: var(--text-muted); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.docs-toc button:hover { background: var(--surface-2); color: var(--text); }
+.docs-content { min-height: 0; overflow-y: auto; padding-bottom: 24px; }
+.docs-content > * { flex: none; }
+.docs-title { margin: 0 0 10px; font-size: 18px; font-weight: 700; }
+.docs-body { font-size: 14px; line-height: 1.65; overflow-wrap: anywhere; }
+.docs-body h3 { margin: 22px 0 8px; font-size: 15px; font-weight: 700; }
+.docs-body p { margin: 0 0 12px; }
+.docs-body ul, .docs-body ol { margin: 0 0 12px; padding-left: 22px; list-style: revert; }
+.docs-body li { margin: 4px 0; }
+.docs-body code { padding: 1px 5px; border-radius: 5px; background: var(--surface-2); font-family: var(--font-mono); font-size: 12px; }
+.docs-body pre { margin: 0 0 12px; padding: 12px; overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); }
+.docs-body pre code { padding: 0; background: none; overflow-wrap: normal; }
+.docs-body table { display: block; width: 100%; margin: 0 0 12px; overflow-x: auto; border-collapse: collapse; font-size: 13px; }
+.docs-body th, .docs-body td { min-width: 110px; padding: 7px 10px; border: 1px solid var(--border); text-align: left; vertical-align: top; }
+.docs-body th { background: var(--surface-2); }
+@media (max-width: 820px) {
+  .docs-layout { display: flex; flex-direction: column; overflow-y: auto; }
+  .docs-side { flex: none; padding-bottom: 0; }
+  .docs-content { flex: none; overflow: visible; }
+  .docs-toc { max-height: 190px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+}
+.totp-secret { display: flex; gap: 8px; }
+.totp-secret .input { flex: 1; min-width: 0; }

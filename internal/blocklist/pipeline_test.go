@@ -125,13 +125,11 @@ func TestRunPipelineSuccessOrderAndOutputs(t *testing.T) {
 	if string(count) != "5\n" {
 		t.Fatalf("active trust.count=%q", count)
 	}
-	stagedTrust, _ := os.ReadFile(filepath.Join(opts.StagingDir, "trust.txt"))
-	stagedCount, _ := os.ReadFile(filepath.Join(opts.StagingDir, "trust.count"))
-	if string(stagedTrust) != wantTrust || string(stagedCount) != "5\n" {
-		t.Fatalf("staged trust=%q count=%q", stagedTrust, stagedCount)
-	}
-	if _, err := os.Stat(filepath.Join(opts.StagingDir, "blacklist.db.new")); err != nil {
-		t.Fatalf("staged CDB missing: %v", err)
+	// Staging copies (~800 MB in production) must not outlive a successful run.
+	for _, n := range []string{"blacklist.db.new", "trust.txt", "trust.count"} {
+		if _, err := os.Stat(filepath.Join(opts.StagingDir, n)); !os.IsNotExist(err) {
+			t.Fatalf("staging %s left behind: %v", n, err)
+		}
 	}
 	prev, _ := os.ReadFile(opts.CDBPrev)
 	if !bytes.Equal(prev, oldData) {

@@ -3,6 +3,12 @@ web/node_modules/
 web/test-results/
 web/playwright-report/
 *.db
+!internal/legacyimport/testdata/**/*.db
 *.db-wal
 *.db-shm
 .superpowers/
+/dnsku
+*.tsbuildinfo
+graphify-out/
+docs/handover-*.md
+ONBOARDING.md

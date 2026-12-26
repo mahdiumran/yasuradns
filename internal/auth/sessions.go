@@ -40,7 +40,7 @@ func (s *Store) ttl() time.Duration {
 	return 12 * time.Hour
 }
 
-func randomToken(n int) (string, error) {
+func RandomToken(n int) (string, error) {
 	b := make([]byte, n)
 	if _, err := rand.Read(b); err != nil {
 		return "", err
@@ -48,20 +48,20 @@ func randomToken(n int) (string, error) {
 	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
-func hashToken(token string) string {
+func HashToken(token string) string {
 	sum := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(sum[:])
 }
 
 func (s *Store) Create(ctx context.Context, userID int64, ip, ua string) (Session, error) {
-	token, err := randomToken(32)
+	token, err := RandomToken(32)
 	if err != nil {
 		return Session{}, err
 	}
 	now := s.now().UTC()
 	exp := now.Add(s.ttl())
 	res, err := s.DB.ExecContext(ctx, `INSERT INTO sessions(user_id, token_hash, created_at, last_seen_at, expires_at, ip, user_agent) VALUES(?,?,?,?,?,?,?)`,
-		userID, hashToken(token), now.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano), exp.Format(time.RFC3339Nano), ip, ua)
+		userID, HashToken(token), now.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano), exp.Format(time.RFC3339Nano), ip, ua)
 	if err != nil {
 		return Session{}, err
 	}
@@ -75,7 +75,7 @@ func (s *Store) Lookup(ctx context.Context, token string) (Session, error) {
 	var sess Session
 	var expStr, lastStr string
 	err := s.DB.QueryRowContext(ctx, `SELECT s.id, s.user_id, u.username, u.role, s.expires_at, s.last_seen_at
-		FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND u.disabled=0`, hashToken(token)).
+		FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND u.disabled=0`, HashToken(token)).
 		Scan(&sess.ID, &sess.UserID, &sess.Username, &sess.Role, &expStr, &lastStr)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Session{}, sql.ErrNoRows
@@ -106,7 +106,7 @@ func (s *Store) Lookup(ctx context.Context, token string) (Session, error) {
 }
 
 func (s *Store) Revoke(ctx context.Context, token string) error {
-	_, err := s.DB.ExecContext(ctx, `DELETE FROM sessions WHERE token_hash=?`, hashToken(token))
+	_, err := s.DB.ExecContext(ctx, `DELETE FROM sessions WHERE token_hash=?`, HashToken(token))
 	return err
 }
 

@@ -37,20 +37,19 @@ func TestNginxTemplate(t *testing.T) {
 		"listen 40443 ssl;",
 		"ssl_certificate /etc/nginx/ssl/trustng.crt;",
 		"ssl_certificate_key /etc/nginx/ssl/trustng.key;",
-		"proxy_pass http://127.0.0.1:8090;",
+		"proxy_pass http://unix:/run/dnsku-web/web.sock:;",
 		"proxy_http_version 1.1;",
 		`proxy_set_header Connection "";`,
 		"proxy_buffering off;",
 		"proxy_read_timeout 3600s;",
 		"proxy_set_header X-Real-IP $remote_addr;",
-		"proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;",
+		"proxy_set_header X-Forwarded-For $remote_addr;",
 		"proxy_set_header X-Forwarded-Proto $scheme;",
 		`add_header X-Frame-Options "DENY" always;`,
 		`add_header X-Content-Type-Options "nosniff" always;`,
 		`add_header Referrer-Policy "same-origin" always;`,
 		`add_header Content-Security-Policy`,
 		"gzip on;",
-		"/munin/",
 	)
 	if strings.Contains(conf, "listen 40443") && !strings.Contains(conf, "server {") {
 		t.Error("nginx template must define a server block")
@@ -67,15 +66,20 @@ func TestSystemdUnits(t *testing.T) {
 		"NoNewPrivileges=true",
 		"ProtectSystem=strict",
 		"ReadWritePaths=/var/lib/dnsku",
-		"Environment=DNSKU_LISTEN=127.0.0.1:8090",
+		"Environment=DNSKU_LISTEN=unix:/run/dnsku-web/web.sock",
+		"RuntimeDirectory=dnsku-web",
+		"SupplementaryGroups=dnsku-helper",
 	)
 	helper := repoFile(t, "systemd/dnsku-helper.service")
 	mustContain(t, "systemd/dnsku-helper.service", helper,
 		"User=root",
-		"ExecStart=/usr/local/sbin/dnsku helper --socket /run/dnsku/helper.sock --token-file /run/dnsku/helper.token",
+		"ExecStart=/usr/local/sbin/dnsku helper --socket /run/dnsku/helper.sock --token-file /run/dnsku/helper.token --client-user dnsku --socket-group dnsku-helper",
+		"-g dnsku-helper /etc/dnsku/helper.token /run/dnsku/helper.token",
 		"Restart=always",
-		"RuntimeDirectory=dnsku",
 	)
+	if strings.Contains(helper, "\nRuntimeDirectory=") {
+		t.Error("RuntimeDirectory= resets /run/dnsku to root:root, so dnsku cannot read the token")
+	}
 }
 
 func TestInstallScriptSafetyAndIdempotence(t *testing.T) {
@@ -85,7 +89,8 @@ func TestInstallScriptSafetyAndIdempotence(t *testing.T) {
 		"openssl rand -hex 32",
 		"subjectAltName",
 		"fingerprint -sha256",
-		"sites-available/dnsku",
+		"sites-available",
+		`"${SITES}/dnsku"`,
 		"40444",
 		"nginx -t",
 		"dnsku-helper.service",
@@ -127,7 +132,7 @@ func TestInstallScriptEngineAndDropIn(t *testing.T) {
 func TestRunbookAndReadmeExist(t *testing.T) {
 	runbook := repoFile(t, "docs/runbook.md")
 	mustContain(t, "docs/runbook.md", runbook,
-		"TRUST-NG",
+		"YasuraDNS",
 		"40443",
 		"40444",
 		"rollback",
@@ -144,11 +149,20 @@ func TestRunbookAndReadmeExist(t *testing.T) {
 	)
 	readme := repoFile(t, "README.md")
 	mustContain(t, "README.md", readme,
-		"TRUST-NG",
+		"YasuraDNS",
 		"go test ./...",
 		"npm run build",
 		"build-unbound.sh",
 		"engine/unbound-version.env",
 		"unbound-dnsku.conf",
 	)
+}
+
+func TestMetricsTimerUnits(t *testing.T) {
+	timer := repoFile(t, "systemd/dnsku-metrics.timer")
+	mustContain(t, "systemd/dnsku-metrics.timer", timer, "OnCalendar=*:0/1", "Persistent=true", "Unit=dnsku-metrics.service")
+	svc := repoFile(t, "systemd/dnsku-metrics.service")
+	mustContain(t, "systemd/dnsku-metrics.service", svc, "Type=oneshot", "User=dnsku", "Group=unbound",
+		"ExecStart=/usr/local/sbin/dnsku sampler", "ProtectSystem=strict", "ReadWritePaths=/var/lib/dnsku")
+	mustContain(t, "install.sh", repoFile(t, "install.sh"), "dnsku-metrics.timer", "dnsku-metrics.service")
 }

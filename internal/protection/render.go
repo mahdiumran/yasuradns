@@ -36,5 +36,11 @@ func RenderWhitelist(entries []WhitelistEntry) ([]byte, error) {
 // RenderBlacklistZone declares the blacklist sinkhole zone used by the CDB
 // filter (apex local-data is rendered by the Lamanlabuh renderer).
 func RenderBlacklistZone() []byte {
-	return []byte(Header + `local-zone: "blacklist." blacklist` + "\n")
+	// Zone apex records and legal notice carried over from the legacy manage unbound.conf.
+	return []byte(Header + `local-zone: "blacklist." blacklist
+local-data: "blacklist. 10800 IN NS nobody.blacklist."
+local-data: "blacklist. 10800 IN SOA blacklist. nobody.invalid. 1 3600 1200 604800 10800"
+local-data: "blacklist. 60 IN HINFO 'BLOCKED' 'UU No 19, pasal 40 (2a dan 2b). Permen Kominfo No 5 2020'"
+local-data: "blacklist. 60 IN TXT 'BLOCKED. UU No 19, pasal 40 (2a dan 2b). Permen Kominfo No 5 2020'"
+`)
 }

@@ -10,6 +10,74 @@ export interface SessionResponse {
   csrf_token: string;
 }
 
+export interface ManagedUser extends User {
+  disabled: boolean;
+  sessions_count: number;
+}
+
+export interface LockoutRow {
+  ip: string;
+  failures: number;
+  last_attempt: string;
+  locked_until: string;
+  remaining_seconds: number;
+  locked: boolean;
+}
+
+export interface Fail2banStatus {
+  available: boolean;
+  reason?: string;
+  active: boolean;
+  banned: string[];
+  bantime: number;
+  findtime: number;
+  maxretry: number;
+}
+
+export interface Fail2banWhitelistRow {
+  id: number;
+  cidr: string;
+  note: string;
+  created_at: string;
+}
+
+export interface PortsResponse {
+  available: boolean;
+  reason?: string;
+  web: number;
+  ssh: number;
+  web_managed: boolean;
+  ssh_managed: boolean;
+  listeners: number[];
+  confirm_phrase: string;
+  warnings: { web: string[]; ssh: string[] };
+}
+
+export interface PortChangeResult {
+  kind: "web" | "ssh";
+  old_port: number;
+  new_port: number;
+  old_still_open: boolean;
+  url?: string;
+}
+
+export interface Fail2banSettings {
+  enabled: boolean;
+  bantime: string;
+  findtime: string;
+  maxretry: number;
+}
+
+export interface Fail2banSettingsResponse {
+  settings: Fail2banSettings;
+  available: boolean;
+  reason?: string;
+  active: boolean;
+  live: { bantime: number; findtime: number; maxretry: number };
+}
+
+export type ManagedUsersResponse = ManagedUser[];
+
 export interface SessionRow {
   id: number;
   created_at: string;
@@ -64,7 +132,15 @@ export interface LamanlabuhResponse {
 
 export interface Overview {
   version: string;
-  unbound: { status: string; supervised: boolean; version?: string };
+  unbound: {
+    status: "ok" | "degraded" | string;
+    supervised: boolean;
+    version?: string;
+    uptime_s?: number;
+    extended_ok?: boolean;
+    degraded?: { reason: string; message: string };
+  };
+  stats_available?: boolean;
   qps: number;
   blocked_today: number;
   blocklist_count: number;
@@ -72,7 +148,16 @@ export interface Overview {
   applied_revision: number;
   pending: boolean;
   pending_count: number;
-  resources: { cpu_pct: number; rss: number; disk_used: number; disk_total: number };
+  resources: {
+    available?: boolean;
+    stale?: boolean;
+    cpu_pct: number;
+    rss: number;
+    load1?: number;
+    disk_used: number;
+    disk_total: number;
+    temp_c?: number | null;
+  };
 }
 
 export interface Job {
@@ -103,11 +188,14 @@ export interface AuditEntry {
   id: number;
   ts: string;
   actor_id: number;
+  actor?: string;
   ip: string;
   action: string;
   entity?: string;
   entity_id?: string;
   summary?: string;
+  before_json?: string;
+  after_json?: string;
   job_id?: string;
   result?: string;
 }
@@ -258,6 +346,152 @@ export interface TrustSearchResult {
   results: string[];
 }
 
+export interface Client {
+  cidr: string;
+  family?: string;
+  note?: string;
+}
+
+export interface ClientsResponse {
+  clients: Client[];
+  loopback: Client[];
+  operator_ip: string;
+  would_exclude: boolean;
+  draft_revision: number;
+}
+
+export interface Forwarder {
+  id: number;
+  name: string;
+  upstreams: string[];
+  note?: string;
+}
+
+export interface ForwardersResponse {
+  forwarders: Forwarder[];
+  draft_revision: number;
+}
+
+export interface ForwarderTestResult {
+  ok: boolean;
+  latency_ms?: number;
+  error?: string;
+  rcode?: string;
+  upstream: string;
+}
+
+export interface Resolver {
+  id?: number;
+  addr: string;
+  sort?: number;
+}
+
+export interface ResolversResponse {
+  resolvers: Resolver[];
+  draft_revision: number;
+}
+
+export interface Host {
+  id: number;
+  ip: string;
+  family?: string;
+  names: string[];
+  note?: string;
+}
+
+export interface HostsResponse {
+  hosts: Host[];
+  draft_revision: number;
+}
+
+export const INSPECTOR_TYPES = [
+  "A",
+  "AAAA",
+  "MX",
+  "TXT",
+  "CNAME",
+  "NS",
+  "SOA",
+  "SRV",
+  "ANY",
+] as const;
+
+export type InspectorRecordType = (typeof INSPECTOR_TYPES)[number];
+
+export type InspectorVerdictKey =
+  | "resolved"
+  | "blocked"
+  | "whitelisted"
+  | "noanswer"
+  | "nxdomain"
+  | "servfail";
+
+export interface InspectorAnswer {
+  name: string;
+  type: string;
+  ttl: string;
+  value: string;
+}
+
+export interface InspectorQueryResult {
+  domain: string;
+  type: string;
+  rcode: string;
+  rcode_num: number;
+  answers: InspectorAnswer[];
+  elapsed_ms: number;
+  verdict: InspectorVerdictKey | string;
+  error?: string;
+}
+
+export interface InspectorContext {
+  whitelist_matched: boolean;
+  whitelist_entry?: string;
+  blacklist_matched: boolean;
+  blacklist_entry?: string;
+  cdb_available: boolean;
+  cdb_hit: boolean;
+  cdb_match?: string;
+  cdb_error?: string;
+  local_data_matched: boolean;
+  local_data_ip?: string;
+  local_data_names: string[];
+  forwarder_matched: boolean;
+  forwarder_zone?: string;
+  forwarder_upstreams: string[];
+  sinkhole_ips: string[];
+  recursion: string;
+}
+
+export interface InspectorInspection {
+  domain: string;
+  verdict: InspectorVerdictKey | string;
+  results: InspectorQueryResult[];
+  explanation: string[];
+  context: InspectorContext;
+}
+
+export interface InspectorFavorite {
+  id: number;
+  domain: string;
+  rrtype: string;
+  sort: number;
+}
+
+export interface InspectorFavoritesResponse {
+  favorites: InspectorFavorite[];
+}
+
+export interface InspectorFavoriteSaveResponse {
+  favorites: InspectorFavorite[];
+  favorite: InspectorFavorite;
+}
+
+export interface InspectorFavoriteDeleteResponse {
+  favorites: InspectorFavorite[];
+  deleted_id: number;
+}
+
 export function isIPAddress(value: string): 0 | 4 | 6 {
   const v = value.trim();
   if (!v) return 0;
@@ -299,4 +533,29 @@ export function formatDateTime(value?: string): string {
     timeStyle: "short",
     timeZone: "UTC",
   }).format(d) + " UTC";
+}
+
+export interface ImportSummary {
+  detected: boolean;
+  files: { path: string; kind: string; status: string; count: number; message?: string; skipped?: { line: number; value?: string; reason: string }[] }[] | null;
+  conflicts?: { kind: string; value: string; reason: string }[];
+  counts: Record<string, number>;
+  users?: { username: string; role: string; source: string }[];
+  notes?: string[];
+  warnings?: string[];
+  unmodeled?: string[];
+  stripped_modeled?: string[];
+}
+
+export interface ImportScan {
+  summary: ImportSummary;
+  custom_snippet: string;
+}
+
+export interface ImportResult {
+  backup_path?: string;
+  draft_revision?: number;
+  applied?: boolean;
+  warnings?: string[];
+  rollback_hint?: string;
 }

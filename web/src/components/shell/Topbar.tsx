@@ -12,8 +12,9 @@ export function Topbar({
 }) {
   const { data: overview } = useOverview();
   const status = overview?.unbound?.status ?? "unknown";
-  const tone = status === "up" ? "success" : status === "down" ? "critical" : "neutral";
-  const statusText = status === "up" ? "Unbound aktif" : status === "down" ? "Unbound berhenti" : "Unbound belum terhubung";
+  // /api/overview reports "ok" | "degraded" (M6); anything else means no answer yet.
+  const tone = status === "ok" ? "success" : status === "degraded" ? "critical" : "neutral";
+  const statusText = status === "ok" ? "Unbound aktif" : status === "degraded" ? "Unbound bermasalah" : "Unbound belum terhubung";
   return (
     <header className="topbar">
       <button

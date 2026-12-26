@@ -210,6 +210,22 @@ func (m *Manager) publish(id string, ln Line) {
 	m.getStream(id).publish(ln)
 }
 
+// FailInterrupted marks jobs left queued/running by a previous process as
+// failed; nothing else can ever finish them, and they block new jobs of the
+// same type. Call once at startup before serving.
+func (m *Manager) FailInterrupted(ctx context.Context) (int64, error) {
+	now := m.now().UTC().Format(time.RFC3339Nano)
+	res, err := m.DB.ExecContext(ctx, `UPDATE jobs SET status='failed', finished_at=?, error=? WHERE status IN ('queued','running')`,
+		now, "terputus: proses dnsku berhenti sebelum job selesai")
+	if err != nil {
+		return 0, err
+	}
+	if _, err := m.DB.ExecContext(ctx, `UPDATE blocklist_runs SET status='failed', finished_at=?, health='failed' WHERE status='running'`, now); err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
 func (m *Manager) ActiveApply(ctx context.Context) (bool, error) {
 	var n int
 	err := m.DB.QueryRowContext(ctx, `SELECT count(*) FROM jobs WHERE type='apply' AND status IN ('queued','running')`).Scan(&n)

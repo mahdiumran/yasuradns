@@ -68,13 +68,20 @@ func Migrate(ctx context.Context, d *sql.DB) error {
 		if err != nil {
 			return err
 		}
+		// Claim the version first: this takes the write lock, so when the helper, the panel and
+		// the CLI start on an empty database together, only one of them runs the migration.
+		res, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(?,?)`, e.Name(), time.Now().UTC().Format(time.RFC3339Nano))
+		if err != nil {
+			tx.Rollback()
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			tx.Rollback()
+			continue
+		}
 		if _, err := tx.ExecContext(ctx, string(b)); err != nil {
 			tx.Rollback()
 			return fmt.Errorf("migration %s: %w", e.Name(), err)
-		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations(version, applied_at) VALUES(?,?)`, e.Name(), time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
-			tx.Rollback()
-			return err
 		}
 		if err := tx.Commit(); err != nil {
 			return err

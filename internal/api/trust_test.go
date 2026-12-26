@@ -37,7 +37,7 @@ func insertAPIUser(t *testing.T, e *testEnv, username, password, role string) {
 
 func TestTrustLookupPrecedenceCDBAndRoles(t *testing.T) {
 	e := newTestEnv(t, true, true)
-	e.mustLogin(t, "admin", "admin")
+	e.mustLogin(t, "admin", "dev-test-admin-password")
 	writeAPICDB(t, filepath.Join(e.root, "etc/unbound/db/blacklist.db"),
 		"deep.other.test", "both.example", "blocked.test")
 
@@ -146,7 +146,7 @@ func TestTrustLookupPrecedenceCDBAndRoles(t *testing.T) {
 
 func TestTrustLookupWithoutCDBReportsUnavailable(t *testing.T) {
 	e := newTestEnv(t, true, true)
-	e.mustLogin(t, "admin", "admin")
+	e.mustLogin(t, "admin", "dev-test-admin-password")
 	status, env := e.do(t, "GET", "/api/trust/lookup?domain=unknown.example", nil, nil)
 	if status != 200 {
 		t.Fatalf("status=%d env=%v", status, env)
@@ -162,7 +162,7 @@ func TestTrustLookupWithoutCDBReportsUnavailable(t *testing.T) {
 
 func TestTrustSearchJobCapCaseSpecialCharsAndNOC(t *testing.T) {
 	e := newTestEnv(t, true, true)
-	e.mustLogin(t, "admin", "admin")
+	e.mustLogin(t, "admin", "dev-test-admin-password")
 	trustPath := filepath.Join(e.root, "etc/unbound/db/trust.txt")
 	if err := os.MkdirAll(filepath.Dir(trustPath), 0755); err != nil {
 		t.Fatal(err)
@@ -192,7 +192,7 @@ func TestTrustSearchJobCapCaseSpecialCharsAndNOC(t *testing.T) {
 	}
 
 	// Case-insensitive substring match.
-	r := run("admin", "admin", "beta", 5)
+	r := run("admin", "dev-test-admin-password", "beta", 5)
 	jr := r["job"].(map[string]any)["result"].(map[string]any)
 	results := jr["results"].([]any)
 	if len(results) != 1 || results[0] != "Beta.Example" || int(jr["returned"].(float64)) != 1 || jr["truncated"] != false {
@@ -200,13 +200,13 @@ func TestTrustSearchJobCapCaseSpecialCharsAndNOC(t *testing.T) {
 	}
 
 	// Special regex characters are literal substrings, not patterns.
-	r = run("admin", "admin", ".*", 5)
+	r = run("admin", "dev-test-admin-password", ".*", 5)
 	jr = r["job"].(map[string]any)["result"].(map[string]any)
 	results = jr["results"].([]any)
 	if len(results) != 1 || results[0] != "foo.*bar.example" {
 		t.Fatalf("special .* result=%v", jr)
 	}
-	r = run("admin", "admin", "[abc]", 5)
+	r = run("admin", "dev-test-admin-password", "[abc]", 5)
 	jr = r["job"].(map[string]any)["result"].(map[string]any)
 	results = jr["results"].([]any)
 	if len(results) != 1 || results[0] != "literal[abc].example" {
@@ -214,7 +214,7 @@ func TestTrustSearchJobCapCaseSpecialCharsAndNOC(t *testing.T) {
 	}
 
 	// Capped results and incremental job log lines, plus max/timeout in params.
-	r = run("admin", "admin", "cap", 3)
+	r = run("admin", "dev-test-admin-password", "cap", 3)
 	job := r["job"].(map[string]any)
 	jobID := r["job_id"].(string)
 	jr = job["result"].(map[string]any)
@@ -254,7 +254,7 @@ func TestTrustSearchJobCapCaseSpecialCharsAndNOC(t *testing.T) {
 	}
 
 	// Validation errors.
-	e.mustLogin(t, "admin", "admin")
+	e.mustLogin(t, "admin", "dev-test-admin-password")
 	if st, env := e.do(t, "POST", "/api/trust/search", map[string]any{"query": ""}, nil); st != 422 || env["code"] != "validation_error" {
 		t.Fatalf("empty query status=%d env=%v", st, env)
 	}
@@ -266,7 +266,7 @@ func TestTrustSearchJobCapCaseSpecialCharsAndNOC(t *testing.T) {
 func TestTrustSearchMissingFileAndTimeout(t *testing.T) {
 	t.Run("missing trust.txt fails job", func(t *testing.T) {
 		e := newTestEnv(t, true, true)
-		e.mustLogin(t, "admin", "admin")
+		e.mustLogin(t, "admin", "dev-test-admin-password")
 		status, env := e.do(t, "POST", "/api/trust/search", map[string]any{"query": "example"}, nil)
 		if status != 202 {
 			t.Fatalf("status=%d env=%v", status, env)
@@ -284,7 +284,7 @@ func TestTrustSearchMissingFileAndTimeout(t *testing.T) {
 
 	t.Run("timeout streams partial summary", func(t *testing.T) {
 		e := newTestEnv(t, true, true)
-		e.mustLogin(t, "admin", "admin")
+		e.mustLogin(t, "admin", "dev-test-admin-password")
 		trustPath := filepath.Join(e.root, "etc/unbound/db/trust.txt")
 		if err := os.MkdirAll(filepath.Dir(trustPath), 0755); err != nil {
 			t.Fatal(err)

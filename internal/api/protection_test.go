@@ -28,7 +28,7 @@ func itoaTest(n int64) string {
 
 func TestWhitelistCRUDRevisionValidationAudit(t *testing.T) {
 	e := newTestEnv(t, true, true)
-	e.mustLogin(t, "admin", "admin")
+	e.mustLogin(t, "admin", "dev-test-admin-password")
 
 	// empty list
 	status, env := e.do(t, "GET", "/api/whitelist", nil, nil)
@@ -131,7 +131,7 @@ func TestWhitelistCRUDRevisionValidationAudit(t *testing.T) {
 
 func TestWhitelistBulkPastePerLineReport(t *testing.T) {
 	e := newTestEnv(t, true, true)
-	e.mustLogin(t, "admin", "admin")
+	e.mustLogin(t, "admin", "dev-test-admin-password")
 	if st, _ := e.do(t, "POST", "/api/whitelist", map[string]any{"domain": "existing.example"}, revHeaders(0)); st != 201 {
 		t.Fatalf("seed create status=%d", st)
 	}
@@ -197,7 +197,7 @@ func TestWhitelistBulkPastePerLineReport(t *testing.T) {
 
 func TestBlacklistCRUDKindPreservedAndConflicts(t *testing.T) {
 	e := newTestEnv(t, true, true)
-	e.mustLogin(t, "admin", "admin")
+	e.mustLogin(t, "admin", "dev-test-admin-password")
 	// whitelist example.com conflicts with blacklist sub.example.com and direct
 	status, env := e.do(t, "POST", "/api/whitelist", map[string]any{"domain": "example.com"}, revHeaders(0))
 	if status != 201 {

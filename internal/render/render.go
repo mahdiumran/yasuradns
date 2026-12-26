@@ -28,19 +28,94 @@ func Render(s configstate.State, p Paths) (map[string][]byte, error) {
 	ub.WriteString("    chroot: \"\"\n")
 	ub.WriteString("    pidfile: \"/run/unbound.pid\"\n")
 	ub.WriteString("    filter-database: \"" + p.join("/etc/unbound/db/blacklist.db") + "\"\n")
-	ub.WriteString("    do-ip6: " + yesNo(settingBool(s.Settings, "do_ip6", true)) + "\n")
-	ub.WriteString("    refuse-any: " + yesNo(settingBool(s.Settings, "refuse_any", false)) + "\n")
+	ub.WriteString(unboundBaseline)
+	if settingBool(s.Settings, "dnssec", true) {
+		ub.WriteString("    auto-trust-anchor-file: \"/var/lib/unbound/root.key\"\n")
+	}
+	options, err := RenderOptions(s)
+	if err != nil {
+		return nil, err
+	}
+	ub.Write(options)
+	// Opt-in query log (I/O cost: one write per client query). The helper tails
+	// it with a bounded read and truncates it past a size cap.
+	if settingBool(s.Settings, "query_streaming_enabled", false) {
+		ub.WriteString("    use-syslog: no\n    logfile: \"" + p.QueryLog() + "\"\n    log-queries: yes\n    log-replies: no\n")
+	}
 	ub.WriteString("    include: \"" + p.ModuleConfigConf() + "\"\n")
 	ub.WriteString("    include: \"" + p.WhitelistConf() + "\"\n")
 	ub.WriteString("    include: \"" + p.LocalBlacklistConf() + "\"\n")
 	ub.WriteString("    include: \"" + p.LamanlabuhConf() + "\"\n")
+	ub.WriteString("    include: \"" + p.ForwarderConf() + "\"\n")
+	ub.WriteString("    include: \"" + p.ResolverConf() + "\"\n")
+	// forwarder.conf/parent.conf open forward-zone: clauses; reopen server: for the rest.
+	ub.WriteString("server:\n")
+	ub.WriteString("    include: \"" + p.HostsConf() + "\"\n")
+	ub.WriteString("    include: \"" + p.BloomfilterConf() + "\"\n")
+	if settingBool(s.Settings, "safesearch", false) {
+		ub.WriteString("    include: \"" + p.RPZConf() + "\"\n")
+	}
+	if settingBool(s.Settings, "local_root_zones", false) {
+		ub.WriteString(LocalRootZones)
+	}
+	ub.WriteString("server:\n") // rpz.conf opens an rpz: clause, auth zones their own
 	ub.WriteString("    include: \"" + p.CustomSnippetConf() + "\"\n")
 	ub.WriteString("remote-control:\n")
 	ub.WriteString("    control-enable: yes\n")
 	ub.WriteString("    control-interface: /run/unbound.ctl\n")
 	out[p.UnboundConf()] = []byte(ub.String())
 
-	out[p.ModuleConfigConf()] = []byte(ModuleConfig(s))
+	out[p.ModuleConfigConf()] = ModuleConfig(s)
+	clients4, clients6, err := RenderClients(s)
+	if err != nil {
+		return nil, err
+	}
+	out[p.ClientSet4()] = clients4
+	out[p.ClientSet6()] = clients6
+	forwarders, err := RenderForwarders(s.ForwarderZones)
+	if err != nil {
+		return nil, err
+	}
+	out[p.ForwarderConf()] = forwarders
+	resolvers, err := RenderResolvers(s.ParentResolvers)
+	if err != nil {
+		return nil, err
+	}
+	out[p.ResolverConf()] = resolvers
+	hosts, err := RenderHosts(s.Hosts)
+	if err != nil {
+		return nil, err
+	}
+	out[p.HostsConf()] = hosts
+	zones := s.BloomfilterZones
+	if !BloomfilterEnabled(s.Settings) {
+		zones = nil
+	}
+	bloom, err := RenderBloomfilter(zones)
+	if err != nil {
+		return nil, err
+	}
+	out[p.BloomfilterConf()] = bloom
+	rpz, err := SafeSearchRPZ(s, p)
+	if err != nil {
+		return nil, err
+	}
+	out[p.RPZConf()] = rpz
+	safeZone, err := SafeSearchZone(s)
+	if err != nil {
+		return nil, err
+	}
+	out[p.SafeSearchZone()] = safeZone
+	snmp, err := RenderSNMP(s)
+	if err != nil {
+		return nil, err
+	}
+	out[p.SNMPConf()] = snmp
+	tproxy, err := RenderTProxy(settingBool(s.Settings, "tproxy_enabled", false), nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	out[p.TProxyConf()] = tproxy
 	wl, err := protection.RenderWhitelist(s.Whitelist)
 	if err != nil {
 		return nil, err
@@ -54,11 +129,90 @@ func Render(s configstate.State, p Paths) (map[string][]byte, error) {
 	} else {
 		out[p.LamanlabuhConf()] = []byte(Header)
 	}
-	if s.Settings["panel_custom_conf"] != "" {
-		out[p.CustomSnippetConf()] = []byte(s.Settings["panel_custom_conf"])
+	if snippet := s.Settings["panel_custom_conf"]; snippet != "" {
+		if !strings.HasPrefix(snippet, Header) {
+			snippet = Header + snippet
+		}
+		if !strings.HasSuffix(snippet, "\n") {
+			snippet += "\n"
+		}
+		out[p.CustomSnippetConf()] = []byte(snippet)
+	} else {
+		out[p.CustomSnippetConf()] = []byte(Header)
 	}
 	return out, nil
 }
+
+// unboundBaseline is the fixed server tuning carried over from the legacy manage
+// unbound.conf. Port-53 source filtering is enforced by nftables (trustng_dns client
+// sets), so access-control is open here exactly as in legacy. Host secrets
+// (cookie-secret) and host-specific outgoing-port-avoid entries are intentionally omitted.
+const unboundBaseline = `    port: 53
+    interface-automatic: yes
+    access-control: 0.0.0.0/0 allow_setrd
+    access-control: ::/0 allow_setrd
+    username: "unbound"
+    do-daemonize: no
+    num-threads: 4
+    so-rcvbuf: 4m
+    so-sndbuf: 4m
+    so-reuseport: yes
+    msg-cache-slabs: 8
+    rrset-cache-slabs: 8
+    key-cache-slabs: 8
+    infra-cache-slabs: 8
+    cache-min-ttl: 0
+    cache-max-ttl: 31536000
+    outgoing-port-permit: 1025-65535
+    outgoing-range: 131072
+    num-queries-per-thread: 16384
+    outgoing-num-tcp: 1024
+    incoming-num-tcp: 1024
+    outgoing-tcp-mss: 1196
+    delay-close: 1500
+    jostle-timeout: 50
+    discard-timeout: 0
+    unknown-server-time-limit: 376
+    low-rtt-permil: 900
+    fast-server-permil: 900
+    rrset-roundrobin: yes
+    minimal-responses: yes
+    qname-minimisation: yes
+    hide-identity: yes
+    hide-version: yes
+    prefetch: yes
+    prefetch-key: yes
+    serve-expired: yes
+    serve-expired-client-timeout: 1800
+    ede: yes
+    ede-serve-expired: yes
+    answer-cookie: yes
+    harden-short-bufsize: yes
+    harden-large-queries: yes
+    harden-glue: yes
+    harden-dnssec-stripped: yes
+    harden-below-nxdomain: yes
+    harden-referral-path: no
+    disable-dnssec-lame-check: yes
+    private-address: 10.0.0.0/8
+    private-address: 172.16.0.0/12
+    private-address: 192.168.0.0/16
+    private-address: 169.254.0.0/16
+    private-address: fd00::/8
+    private-address: fe80::/10
+    do-not-query-address: 127.0.0.0/8
+    do-not-query-address: ::1
+    do-not-query-localhost: yes
+    local-zone: "use-application-dns.net." always_nxdomain
+    local-zone: "1.1.1.in-addr.arpa." always_transparent
+    local-zone: "0.0.1.in-addr.arpa." always_transparent
+    local-zone: "local." static
+    local-zone: "invalid." static
+    local-zone: "intra." static
+    local-zone: "internal." static
+    local-zone: "intranet." static
+    local-zone: "loc." static
+`
 
 func renderLamanlabuh(s configstate.State) []byte {
 	var v4, v6 []string
@@ -107,10 +261,15 @@ func ModuleConfig(s configstate.State) []byte {
 
 func settingBool(m map[string]string, k string, def bool) bool {
 	v, ok := m[k]
-	if !ok || v == "" {
+	if !ok || strings.TrimSpace(v) == "" {
 		return def
 	}
-	return v == "yes" || v == "true" || v == "1" || v == "on"
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "yes", "true", "1", "on":
+		return true
+	default:
+		return false
+	}
 }
 
 func yesNo(b bool) string {
@@ -119,3 +278,52 @@ func yesNo(b bool) string {
 	}
 	return "no"
 }
+
+// LocalRootZones is the Komdigi reference preset: local copies of the root and
+// reverse zones (RFC 8806) used only for upstream lookups, with fallback to
+// normal resolution when a transfer fails. Unbound writes the zone files.
+const LocalRootZones = `auth-zone:
+    name: "."
+    for-upstream: yes
+    for-downstream: no
+    fallback-enabled: yes
+    zonefile: "/var/lib/unbound/root.zone"
+    master: "b.root-servers.net"
+    master: "c.root-servers.net"
+    master: "d.root-servers.net"
+    master: "f.root-servers.net"
+    master: "g.root-servers.net"
+    master: "k.root-servers.net"
+auth-zone:
+    name: "arpa"
+    for-upstream: yes
+    for-downstream: no
+    fallback-enabled: yes
+    zonefile: "/var/lib/unbound/arpa.zone"
+    master: "b.root-servers.net"
+    master: "c.root-servers.net"
+    master: "d.root-servers.net"
+    master: "f.root-servers.net"
+    master: "g.root-servers.net"
+    master: "k.root-servers.net"
+auth-zone:
+    name: "in-addr.arpa"
+    for-upstream: yes
+    for-downstream: no
+    fallback-enabled: yes
+    zonefile: "/var/lib/unbound/in-addr.arpa.zone"
+    master: 193.0.9.1
+    master: 193.0.9.2
+    master: 2001:67c:e0::1
+    master: 2001:67c:e0::2
+auth-zone:
+    name: "ip6.arpa"
+    for-upstream: yes
+    for-downstream: no
+    fallback-enabled: yes
+    zonefile: "/var/lib/unbound/ip6.arpa.zone"
+    master: 193.0.9.1
+    master: 193.0.9.2
+    master: 2001:67c:e0::1
+    master: 2001:67c:e0::2
+`

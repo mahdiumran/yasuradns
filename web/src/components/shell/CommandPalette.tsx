@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import {
+  BookOpen,
   BookOpenCheck,
   Database,
   GitCompareArrows,
   History,
+  FileInput,
   Home,
   Globe2,
   ListFilter,
@@ -13,6 +15,8 @@ import {
   UserRound,
   Zap,
 } from "lucide-react";
+import { useAuth } from "../../lib/auth";
+import { useImportStatus } from "../../lib/queries";
 import { useConfigActions } from "../config/ConfigActions";
 import { Dialog } from "../ui/dialog";
 
@@ -27,6 +31,8 @@ interface Action {
 export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
   const navigate = useNavigate();
   const actions = useConfigActions();
+  const { user } = useAuth();
+  const importVisible = useImportStatus(user?.role === "superuser").data?.visible;
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement | null>(null);
 
@@ -74,7 +80,9 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       },
       { id: "lamanlabuh", label: "Lamanlabuh", hint: "Kelola IP sinkhole", icon: Globe2, run: go("/lamanlabuh") },
       { id: "history", label: "Riwayat konfigurasi", hint: "Versi dan penerapan ulang", icon: History, run: go("/config/history") },
+      ...(importVisible ? [{ id: "import", label: "Impor", hint: "Migrasi dari panel lama", icon: FileInput, run: go("/import") }] : []),
       { id: "account", label: "Akun", hint: "Kata sandi dan sesi", icon: UserRound, run: go("/account") },
+      { id: "docs", label: "Dokumentasi", hint: "Panduan memakai panel", icon: BookOpen, run: go("/docs") },
       {
         id: "diff",
         label: "Lihat diff konfigurasi",
@@ -88,15 +96,12 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       {
         id: "apply",
         label: "Terapkan perubahan",
-        hint: "Buka dialog penerapan",
+        hint: "Tinjau diff dan terapkan di Maintenance",
         icon: Zap,
-        run: () => {
-          onClose();
-          actions.openApply();
-        },
+        run: go("/maintenance"),
       },
     ];
-  }, [actions, navigate, onClose]);
+  }, [actions, navigate, onClose, importVisible]);
 
   const filtered = items.filter((item) => {
     const q = query.trim().toLowerCase();

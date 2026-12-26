@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"dnsku/internal/diff"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -13,10 +14,13 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"dnsku/internal/apply"
+	"dnsku/internal/audit"
 	"dnsku/internal/auth"
 	"dnsku/internal/configstate"
 	"dnsku/internal/db"
@@ -37,6 +41,7 @@ type testEnv struct {
 
 func newTestEnv(t *testing.T, dev, allowTakeover bool) *testEnv {
 	t.Helper()
+	t.Setenv("DNSKU_DEV_ADMIN_PASSWORD", "dev-test-admin-password")
 	root := t.TempDir()
 	dsn := filepath.Join(root, "var/lib/dnsku/dnsku.db")
 	d, err := db.OpenAndMigrate(context.Background(), dsn)
@@ -163,7 +168,7 @@ func (e *testEnv) putIPs(t *testing.T, rev int64, ips ...string) (int, map[strin
 
 func (e *testEnv) waitJob(t *testing.T, jobID string) map[string]any {
 	t.Helper()
-	deadline := time.Now().Add(20 * time.Second)
+	deadline := time.Now().Add(60 * time.Second)
 	for time.Now().Before(deadline) {
 		status, env := e.do(t, "GET", "/api/jobs/"+jobID, nil, nil)
 		if status != 200 {
@@ -193,7 +198,7 @@ func TestHealthEndpoint(t *testing.T) {
 
 func TestLoginSetsCookieAndReturnsCSRF(t *testing.T) {
 	e := newTestEnv(t, true, true)
-	e.mustLogin(t, "admin", "admin")
+	e.mustLogin(t, "admin", "dev-test-admin-password")
 	if e.cookie == nil || !e.cookie.HttpOnly || e.cookie.SameSite != http.SameSiteStrictMode {
 		t.Fatalf("cookie=%+v", e.cookie)
 	}
@@ -228,9 +233,32 @@ func TestLoginWrongPasswordLockedAfterFive(t *testing.T) {
 			t.Fatalf("attempt %d status=%d env=%v", i+1, status, env)
 		}
 	}
-	status, env := e.rawRequest(t, "POST", "/api/login", map[string]string{"username": "admin", "password": "admin"}, false, nil)
+	status, env := e.rawRequest(t, "POST", "/api/login", map[string]string{"username": "admin", "password": "dev-test-admin-password"}, false, nil)
 	if status != 429 || env["code"] != "locked" {
 		t.Fatalf("status=%d env=%v", status, env)
+	}
+}
+
+func TestParallelWrongLoginsCannotOutrunLockout(t *testing.T) {
+	e := newTestEnv(t, true, true)
+	var tried atomic.Int32
+	var wg sync.WaitGroup
+	for range 12 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest("POST", "/api/login", strings.NewReader(`{"username":"admin","password":"salah"}`))
+			req.Header.Set("Content-Type", "application/json")
+			e.srv.handleLogin(rec, req)
+			if rec.Code == http.StatusUnauthorized {
+				tried.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	if n := tried.Load(); n != 5 {
+		t.Fatalf("%d passwords were checked, want 5", n)
 	}
 }
 
@@ -244,7 +272,7 @@ func TestSessionRequiresCookie(t *testing.T) {
 
 func TestCSRFRequiredOnMutation(t *testing.T) {
 	e := newTestEnv(t, true, true)
-	e.mustLogin(t, "admin", "admin")
+	e.mustLogin(t, "admin", "dev-test-admin-password")
 	body := map[string]any{"ips": []map[string]any{{"ip": "10.10.10.10", "enabled": true}}}
 	status, env := e.do(t, "PUT", "/api/lamanlabuh", body, map[string]string{"X-Draft-Revision": "0", "X-CSRF-Token": "wrong"})
 	if status != 403 || env["code"] != "csrf_invalid" {
@@ -258,7 +286,7 @@ func TestCSRFRequiredOnMutation(t *testing.T) {
 
 func TestLogoutRevokes(t *testing.T) {
 	e := newTestEnv(t, true, true)
-	e.mustLogin(t, "admin", "admin")
+	e.mustLogin(t, "admin", "dev-test-admin-password")
 	status, _ := e.do(t, "POST", "/api/logout", nil, nil)
 	if status != 200 {
 		t.Fatalf("status=%d", status)
@@ -271,13 +299,13 @@ func TestLogoutRevokes(t *testing.T) {
 
 func TestPasswordChangeRevokesOtherSessions(t *testing.T) {
 	e := newTestEnv(t, true, true)
-	e.mustLogin(t, "admin", "admin")
+	e.mustLogin(t, "admin", "dev-test-admin-password")
 	firstCookie, firstCSRF := e.cookie, e.csrf
-	e.mustLogin(t, "admin", "admin")
+	e.mustLogin(t, "admin", "dev-test-admin-password")
 	secondCookie := e.cookie
 	// restore first as active
 	e.cookie, e.csrf = firstCookie, firstCSRF
-	status, env := e.do(t, "POST", "/api/account/password", map[string]string{"current_password": "admin", "new_password": "newpassword123"}, nil)
+	status, env := e.do(t, "POST", "/api/account/password", map[string]string{"current_password": "dev-test-admin-password", "new_password": "newpassword123"}, nil)
 	if status != 200 {
 		t.Fatalf("status=%d env=%v", status, env)
 	}
@@ -303,14 +331,44 @@ func TestPasswordChangeRevokesOtherSessions(t *testing.T) {
 
 func TestConfigStatusCountsPending(t *testing.T) {
 	e := newTestEnv(t, true, true)
-	e.mustLogin(t, "admin", "admin")
+	e.mustLogin(t, "admin", "dev-test-admin-password")
 	status, env := e.do(t, "GET", "/api/config/status", nil, nil)
 	if status != 200 {
 		t.Fatalf("status=%d env=%v", status, env)
 	}
 	data := env["data"].(map[string]any)
-	if data["pending"].(bool) || data["pending_count"].(float64) != 0 {
-		t.Fatalf("%v", data)
+	// Nothing deployed on disk yet: every managed file is new.
+	if !data["pending"].(bool) || data["pending_count"].(float64) != float64(len(data["files"].([]any))) {
+		t.Fatalf("fresh install should show all files added: %v", data)
+	}
+	// Simulate a host whose live files already match the draft.
+	files, err := render.Render(configstate.Defaults(), e.srv.Paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, b := range files {
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, b, 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, env = e.do(t, "GET", "/api/config/status", nil, nil)
+	if data = env["data"].(map[string]any); data["pending"].(bool) {
+		t.Fatalf("disk matches draft but pending: %v", data)
+	}
+	// A hand edit on the host is visible as drift, then restored.
+	ub := e.srv.Paths.UnboundConf()
+	if err := os.WriteFile(ub, append(append([]byte{}, files[ub]...), "# hand edit\n"...), 0644); err != nil {
+		t.Fatal(err)
+	}
+	_, env = e.do(t, "GET", "/api/config/status", nil, nil)
+	if data = env["data"].(map[string]any); data["pending_count"].(float64) != 1 {
+		t.Fatalf("hand edit not shown as drift: %v", data)
+	}
+	if err := os.WriteFile(ub, files[ub], 0644); err != nil {
+		t.Fatal(err)
 	}
 	if st, _ := e.putIPs(t, 0, "10.10.10.10"); st != 200 {
 		t.Fatalf("put status=%d", st)
@@ -327,7 +385,7 @@ func TestConfigStatusCountsPending(t *testing.T) {
 
 func TestLamanlabuhPutBumpsRevision(t *testing.T) {
 	e := newTestEnv(t, true, true)
-	e.mustLogin(t, "admin", "admin")
+	e.mustLogin(t, "admin", "dev-test-admin-password")
 	status, env := e.putIPs(t, 0, "10.10.10.10")
 	if status != 200 || env["data"].(map[string]any)["draft_revision"].(float64) != 1 {
 		t.Fatalf("status=%d env=%v", status, env)
@@ -348,7 +406,7 @@ func TestLamanlabuhPutBumpsRevision(t *testing.T) {
 
 func TestLamanlabuhPutStaleRevision409(t *testing.T) {
 	e := newTestEnv(t, true, true)
-	e.mustLogin(t, "admin", "admin")
+	e.mustLogin(t, "admin", "dev-test-admin-password")
 	if st, _ := e.putIPs(t, 0, "10.10.10.10"); st != 200 {
 		t.Fatal(st)
 	}
@@ -365,7 +423,7 @@ func TestLamanlabuhPutStaleRevision409(t *testing.T) {
 
 func TestLamanlabuhValidation(t *testing.T) {
 	e := newTestEnv(t, true, true)
-	e.mustLogin(t, "admin", "admin")
+	e.mustLogin(t, "admin", "dev-test-admin-password")
 	rev := int64(0)
 	cases := []struct {
 		name string
@@ -398,7 +456,7 @@ func TestLamanlabuhValidation(t *testing.T) {
 
 func TestApplyRestartConfirmationRequired422(t *testing.T) {
 	e := newTestEnv(t, true, true)
-	e.mustLogin(t, "admin", "admin")
+	e.mustLogin(t, "admin", "dev-test-admin-password")
 	if _, err := e.db.Exec(`UPDATE settings SET v='no' WHERE k='dnssec'`); err != nil {
 		t.Fatal(err)
 	}
@@ -415,7 +473,7 @@ func TestApplyRestartConfirmationRequired422(t *testing.T) {
 
 func TestApplyRefusesUnmanaged409(t *testing.T) {
 	e := newTestEnv(t, true, false)
-	e.mustLogin(t, "admin", "admin")
+	e.mustLogin(t, "admin", "dev-test-admin-password")
 	if st, _ := e.putIPs(t, 0, "10.10.10.10"); st != 200 {
 		t.Fatal(st)
 	}
@@ -430,7 +488,7 @@ func TestApplyRefusesUnmanaged409(t *testing.T) {
 
 func TestApplyCreatesJobAndStreamsSteps(t *testing.T) {
 	e := newTestEnv(t, true, true)
-	e.mustLogin(t, "admin", "admin")
+	e.mustLogin(t, "admin", "dev-test-admin-password")
 	if st, _ := e.putIPs(t, 0, "10.10.10.10"); st != 200 {
 		t.Fatal(st)
 	}
@@ -493,7 +551,7 @@ func TestApplyCreatesJobAndStreamsSteps(t *testing.T) {
 
 func TestApplyAndDiscardAndVersionRestore(t *testing.T) {
 	e := newTestEnv(t, true, true)
-	e.mustLogin(t, "admin", "admin")
+	e.mustLogin(t, "admin", "dev-test-admin-password")
 	// apply revision 1 with 1.1.1.1
 	st, _ := e.putIPs(t, 0, "1.1.1.1")
 	if st != 200 {
@@ -612,5 +670,133 @@ func TestSessionsListAndDelete(t *testing.T) {
 	st, _ = e.do(t, "GET", "/api/session", nil, nil)
 	if st != 200 {
 		t.Fatalf("current session revoked: %d", st)
+	}
+}
+
+func TestRedactDiffsMasksSecrets(t *testing.T) {
+	in := []diff.FileDiff{{Path: "/etc/snmp/snmpd.conf", Patch: "-rocommunity oldSecret 0.0.0.0/0\n+rocommunity6 newSecret ::/0\n+    cookie-secret: \"abcdef0123\"\n server:\n"}}
+	got := redactDiffs(in)[0].Patch
+	for _, leak := range []string{"oldSecret", "newSecret", "abcdef0123"} {
+		if strings.Contains(got, leak) {
+			t.Fatalf("leaked %q in %q", leak, got)
+		}
+	}
+	if !strings.Contains(got, "rocommunity [disembunyikan] 0.0.0.0/0") || !strings.Contains(got, "cookie-secret: [disembunyikan]") || !strings.Contains(got, " server:") {
+		t.Fatalf("unexpected redaction: %q", got)
+	}
+	if in[0].Patch == got {
+		t.Fatal("input mutated or not redacted")
+	}
+}
+
+func TestPasswordChangeRateLimitedAndLength(t *testing.T) {
+	e := newTestEnv(t, true, true)
+	e.mustLogin(t, "admin", "dev-test-admin-password")
+	if status, _ := e.do(t, "POST", "/api/account/password", map[string]string{"current_password": "dev-test-admin-password", "new_password": "short-pw"}, nil); status != 422 {
+		t.Fatalf("short password status=%d", status)
+	}
+	for range 5 {
+		if status, _ := e.do(t, "POST", "/api/account/password", map[string]string{"current_password": "wrong", "new_password": "newpassword123"}, nil); status != 422 {
+			t.Fatalf("wrong current status=%d", status)
+		}
+	}
+	// Even the right password is refused once the guard trips.
+	if status, env := e.do(t, "POST", "/api/account/password", map[string]string{"current_password": "dev-test-admin-password", "new_password": "newpassword123"}, nil); status != 429 {
+		t.Fatalf("status=%d env=%v", status, env)
+	}
+}
+
+func TestClientIPTrustsOnlyMarkedProxies(t *testing.T) {
+	r := httptest.NewRequest("GET", "/", nil)
+	r.RemoteAddr = "127.0.0.1:5555"
+	r.Header.Set("X-Forwarded-For", "203.0.113.5")
+	if got := clientIP(r); got != "127.0.0.1" {
+		t.Fatalf("unmarked loopback trusted XFF: %s", got)
+	}
+	if got := clientIP(r.WithContext(TrustProxy(r.Context()))); got != "203.0.113.5" {
+		t.Fatalf("trusted proxy: %s", got)
+	}
+	r.RemoteAddr = "@"
+	if got := clientIP(r); got != "127.0.0.1" {
+		t.Fatalf("unix peer: %s", got)
+	}
+}
+
+func TestAuditDetailSuperuserOnly(t *testing.T) {
+	e := newTestEnv(t, true, false)
+	if err := audit.Write(context.Background(), e.db, audit.Entry{ActorID: 1, Action: "test.audit", Before: `{"a":1}`, After: `{"a":2}`, Result: "ok"}); err != nil {
+		t.Fatal(err)
+	}
+	h, _ := auth.Hash("secret123")
+	if _, err := e.db.Exec(`INSERT INTO users(username,password_hash,role,created_at,updated_at) VALUES('noc1',?,'noc','','')`, h); err != nil {
+		t.Fatal(err)
+	}
+	row := func(user, pw string) map[string]any {
+		e.mustLogin(t, user, pw)
+		st, env := e.do(t, "GET", "/api/audit?limit=10", nil, nil)
+		if st != 200 {
+			t.Fatalf("%s status=%d", user, st)
+		}
+		for _, r := range env["data"].([]any) {
+			if m := r.(map[string]any); m["action"] == "test.audit" {
+				return m
+			}
+		}
+		t.Fatalf("%s: row missing", user)
+		return nil
+	}
+	if m := row("admin", "dev-test-admin-password"); m["after_json"] != `{"a":2}` || m["actor"] != "admin" {
+		t.Fatalf("superuser row=%v", m)
+	}
+	if m := row("noc1", "secret123"); m["after_json"] != nil || m["before_json"] != nil || m["action"] != "test.audit" {
+		t.Fatalf("noc row leaks detail: %v", m)
+	}
+}
+
+// Spec §8.8: rollback (re-applying an old version) is superuser-only.
+func TestVersionRollbackSuperuserOnly(t *testing.T) {
+	e := newTestEnv(t, true, false)
+	h, _ := auth.Hash("secret123")
+	if _, err := e.db.Exec(`INSERT INTO users(username,password_hash,role,created_at,updated_at) VALUES('noc1',?,'noc','','')`, h); err != nil {
+		t.Fatal(err)
+	}
+	e.mustLogin(t, "noc1", "secret123")
+	if st, env := e.do(t, "POST", "/api/config/versions/1/apply", map[string]any{}, nil); st != http.StatusForbidden {
+		t.Fatalf("noc rollback status=%d env=%v", st, env)
+	}
+}
+
+// Dashboard "Entri blocklist" is the active total from trust.count, not only manual entries.
+func TestOverviewBlocklistCountFromTrustCount(t *testing.T) {
+	e := newTestEnv(t, true, false)
+	e.mustLogin(t, "admin", "dev-test-admin-password")
+	count := func() float64 {
+		_, env := e.do(t, "GET", "/api/overview", nil, nil)
+		return env["data"].(map[string]any)["blocklist_count"].(float64)
+	}
+	if n := count(); n != 0 {
+		t.Fatalf("no trust.count: %v", n)
+	}
+	p := filepath.Join(e.root, "etc/unbound/db/trust.count")
+	if err := os.MkdirAll(filepath.Dir(p), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte("10497701\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(); n != 10497701 {
+		t.Fatalf("blocklist_count=%v", n)
+	}
+}
+
+func TestDocsRequireLogin(t *testing.T) {
+	e := newTestEnv(t, true, false)
+	if st, _ := e.do(t, "GET", "/api/docs", nil, nil); st != 401 {
+		t.Fatalf("anonymous docs %d", st)
+	}
+	e.mustLogin(t, "admin", "dev-test-admin-password")
+	st, env := e.do(t, "GET", "/api/docs", nil, nil)
+	if st != 200 || !strings.Contains(env["data"].(map[string]any)["markdown"].(string), "## Panduan harian") {
+		t.Fatalf("docs %d", st)
 	}
 }

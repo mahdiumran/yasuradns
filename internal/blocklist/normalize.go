@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -27,7 +28,7 @@ func NormalizeSource(data []byte) ([]string, []RejectedLine, error) {
 	if LooksLikeHTMLOrErrorPage(data) {
 		return nil, nil, errors.New("sumber terdeteksi sebagai halaman HTML/error")
 	}
-	seen := map[string]bool{}
+	// No dedupe map: sort+compact keeps 10M-domain sources within memory.
 	var domains []string
 	var rejected []RejectedLine
 	sc := bufio.NewScanner(bytes.NewReader(data))
@@ -47,16 +48,13 @@ func NormalizeSource(data []byte) ([]string, []RejectedLine, error) {
 			rejected = append(rejected, RejectedLine{Line: lineNo, Value: raw, Reason: err.Error()})
 			continue
 		}
-		if seen[norm] {
-			continue
-		}
-		seen[norm] = true
 		domains = append(domains, norm)
 	}
 	if err := sc.Err(); err != nil {
 		return nil, rejected, fmt.Errorf("membaca sumber gagal: %w", err)
 	}
 	sort.Strings(domains)
+	domains = slices.Compact(domains)
 	if domains == nil {
 		domains = []string{}
 	}
@@ -90,23 +88,23 @@ func normalizeHostLine(raw string) (string, error) {
 // RenderSourceSnapshot returns deterministic newline-terminated sorted unique
 // domains for the cached upstream source snapshot.
 func RenderSourceSnapshot(domains []string) []byte {
-	seen := map[string]bool{}
 	list := make([]string, 0, len(domains))
+	size := 0
 	for _, d := range domains {
 		d = strings.ToLower(strings.TrimSpace(strings.TrimSuffix(d, ".")))
-		if d == "" || seen[d] {
-			continue
+		if d != "" {
+			list = append(list, d)
+			size += len(d) + 1
 		}
-		seen[d] = true
-		list = append(list, d)
 	}
 	sort.Strings(list)
-	var b strings.Builder
+	list = slices.Compact(list)
+	b := make([]byte, 0, size)
 	for _, d := range list {
-		b.WriteString(d)
-		b.WriteByte('\n')
+		b = append(b, d...)
+		b = append(b, '\n')
 	}
-	return []byte(b.String())
+	return b
 }
 
 // SaveSourceSnapshot atomically writes the normalized source snapshot.

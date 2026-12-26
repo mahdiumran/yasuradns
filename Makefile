@@ -1,16 +1,20 @@
+# Go 1.26 for dnsku only (stdlib security fixes); the system `go` stays untouched for other projects.
+GO ?= /usr/local/go1.26/bin/go
+LDFLAGS ?=
+
 .PHONY: build test web fmt vet
 
 build:
-	GOTOOLCHAIN=local CGO_ENABLED=0 go build -o bin/dnsku ./cmd/dnsku
+	GOTOOLCHAIN=local CGO_ENABLED=0 $(GO) build -ldflags "$(LDFLAGS)" -o bin/dnsku ./cmd/dnsku
 
 test:
-	GOTOOLCHAIN=local go test ./...
+	GOTOOLCHAIN=local $(GO) test ./...
 
 vet:
-	GOTOOLCHAIN=local go vet ./...
+	GOTOOLCHAIN=local $(GO) vet ./...
 
 web:
 	cd web && npm run build
 
 fmt:
-	gofmt -w cmd internal
+	$(dir $(GO))gofmt -w cmd internal

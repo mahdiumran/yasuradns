@@ -3,6 +3,7 @@
 package cdb
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -16,32 +17,37 @@ const (
 	tableCount = 256
 )
 
-// Writer builds a CDB file in memory and writes it on Close.
+// Writer builds a CDB file and writes it on Close. Keys/values live in one
+// arena plus a 20-byte record each, so ~10M-key blocklists stay a few hundred
+// MB instead of several GB (map + per-record allocations OOM'd 8 GB hosts).
 type Writer struct {
-	w       interface{ Write([]byte) (int, error) }
-	entries map[string][]byte
-	order   []string
-	closed  bool
+	w      interface{ Write([]byte) (int, error) }
+	arena  []byte
+	recs   []wrec
+	closed bool
+}
+
+type wrec struct {
+	hash       uint32
+	off        uint32 // into arena; key then value
+	klen, vlen uint32
+	seq        uint32 // insertion order, so the last duplicate wins
 }
 
 func NewWriter(w interface{ Write([]byte) (int, error) }) *Writer {
-	return &Writer{w: w, entries: make(map[string][]byte)}
+	return &Writer{w: w}
 }
 
 func (w *Writer) Add(key, value []byte) error {
 	if w.closed {
 		return errors.New("cdb writer already closed")
 	}
-	if len(key) > 0xffffffff || len(value) > 0xffffffff {
-		return errors.New("cdb key or value too large")
+	if uint64(len(w.arena))+uint64(len(key))+uint64(len(value)) > 0xffffffff || len(w.recs) >= 0xffffffff {
+		return errors.New("cdb exceeds 4GiB limit")
 	}
-	k := string(key)
-	if _, exists := w.entries[k]; !exists {
-		w.order = append(w.order, k)
-	}
-	v := make([]byte, len(value))
-	copy(v, value)
-	w.entries[k] = v
+	w.recs = append(w.recs, wrec{hash: cdbHash(key), off: uint32(len(w.arena)), klen: uint32(len(key)), vlen: uint32(len(value)), seq: uint32(len(w.recs))})
+	w.arena = append(w.arena, key...)
+	w.arena = append(w.arena, value...)
 	return nil
 }
 
@@ -56,84 +62,113 @@ func cdbHash(key []byte) uint32 {
 func put32(b []byte, v uint32) { binary.LittleEndian.PutUint32(b, v) }
 
 // Close writes header, data records and hash tables. Duplicate keys added to
-// the same writer collapse to the last value.
+// the same writer collapse to the last value. Records are ordered by
+// (hash, key) so output is deterministic.
 func (w *Writer) Close() error {
 	if w.closed {
 		return errors.New("cdb writer already closed")
 	}
 	w.closed = true
-	keys := append([]string(nil), w.order...)
-	// Build records in deterministic order.
-	type rec struct {
-		key   []byte
-		val   []byte
-		hash  uint32
-		pos   uint32
-		table uint32
-	}
-	recs := make([]rec, 0, len(keys))
-	for _, k := range keys {
-		kb := []byte(k)
-		recs = append(recs, rec{key: kb, val: w.entries[k], hash: cdbHash(kb)})
-	}
+	key := func(r wrec) []byte { return w.arena[r.off : r.off+r.klen] }
+	recs := w.recs
 	sort.Slice(recs, func(i, j int) bool {
-		if recs[i].hash != recs[j].hash {
-			return recs[i].hash < recs[j].hash
+		a, b := recs[i], recs[j]
+		if a.hash != b.hash {
+			return a.hash < b.hash
 		}
-		return string(recs[i].key) < string(recs[j].key)
+		if c := bytes.Compare(key(a), key(b)); c != 0 {
+			return c < 0
+		}
+		return a.seq < b.seq
 	})
-	// Header placeholder.
-	out := make([]byte, headerSize)
-	pos := uint32(headerSize)
+	// Keep only the last insertion of each key.
+	n := 0
 	for i := range recs {
-		recs[i].pos = pos
-		recs[i].table = recs[i].hash % tableCount
-		recSize := uint64(8) + uint64(len(recs[i].key)) + uint64(len(recs[i].val))
-		if uint64(pos)+recSize > 0xffffffff {
+		if i+1 < len(recs) && recs[i+1].hash == recs[i].hash && bytes.Equal(key(recs[i+1]), key(recs[i])) {
+			continue
+		}
+		recs[n] = recs[i]
+		n++
+	}
+	recs = recs[:n]
+
+	// Record positions, then per-table slot counts.
+	pos := make([]uint32, len(recs))
+	cur := uint64(headerSize)
+	var counts [tableCount]int
+	for i, r := range recs {
+		pos[i] = uint32(cur)
+		cur += 8 + uint64(r.klen) + uint64(r.vlen)
+		if cur > 0xffffffff {
 			return errors.New("cdb exceeds 4GiB limit")
 		}
-		recBuf := make([]byte, recSize)
-		put32(recBuf[0:4], uint32(len(recs[i].key)))
-		put32(recBuf[4:8], uint32(len(recs[i].val)))
-		copy(recBuf[8:], recs[i].key)
-		copy(recBuf[8+len(recs[i].key):], recs[i].val)
-		out = append(out, recBuf...)
-		pos += uint32(recSize)
+		counts[r.hash%tableCount]++
 	}
-	// Group by hash table.
-	buckets := make([][]rec, tableCount)
-	for _, r := range recs {
-		buckets[r.table] = append(buckets[r.table], r)
-	}
+	header := make([]byte, headerSize)
+	var slotsOf [tableCount]int
 	for t := 0; t < tableCount; t++ {
-		n := len(buckets[t])
-		if n == 0 {
+		if counts[t] == 0 {
 			continue
 		}
 		slots := 2
-		for slots < n*2 {
+		for slots < counts[t]*2 {
 			slots <<= 1
 		}
-		tpos := pos
+		slotsOf[t] = slots
+		put32(header[t*8:t*8+4], uint32(cur))
+		put32(header[t*8+4:t*8+8], uint32(slots))
+		cur += uint64(slots) * 8
+		if cur > 0xffffffff {
+			return errors.New("cdb exceeds 4GiB limit")
+		}
+	}
+	if _, err := w.w.Write(header); err != nil {
+		return err
+	}
+	var rh [8]byte
+	for _, r := range recs {
+		put32(rh[0:4], r.klen)
+		put32(rh[4:8], r.vlen)
+		if _, err := w.w.Write(rh[:]); err != nil {
+			return err
+		}
+		if _, err := w.w.Write(w.arena[r.off : r.off+r.klen+r.vlen]); err != nil {
+			return err
+		}
+	}
+	// Group record indexes by table without copying records.
+	var start [tableCount + 1]int
+	for t := 0; t < tableCount; t++ {
+		start[t+1] = start[t] + counts[t]
+	}
+	idx := make([]uint32, len(recs))
+	fill := start
+	for i, r := range recs {
+		t := r.hash % tableCount
+		idx[fill[t]] = uint32(i)
+		fill[t]++
+	}
+	for t := 0; t < tableCount; t++ {
+		slots := slotsOf[t]
+		if slots == 0 {
+			continue
+		}
 		table := make([]byte, slots*8)
-		for _, r := range buckets[t] {
+		for _, i := range idx[start[t]:start[t+1]] {
+			r := recs[i]
 			slot := int((r.hash >> 8) % uint32(slots))
-			for table[slot*8+4] != 0 || binary.LittleEndian.Uint32(table[slot*8:slot*8+4]) != 0 {
+			for binary.LittleEndian.Uint32(table[slot*8+4:slot*8+8]) != 0 { // record positions are never 0
 				slot = (slot + 1) % slots
 			}
 			put32(table[slot*8:slot*8+4], r.hash)
-			put32(table[slot*8+4:slot*8+8], r.pos)
+			put32(table[slot*8+4:slot*8+8], pos[i])
 		}
-		put32(out[t*8:t*8+4], tpos)
-		put32(out[t*8+4:t*8+8], uint32(slots))
-		out = append(out, table...)
-		if uint64(pos)+uint64(slots*8) > 0xffffffff {
-			return errors.New("cdb exceeds 4GiB limit")
+		if _, err := w.w.Write(table); err != nil {
+			return err
 		}
-		pos += uint32(slots * 8)
 	}
-	_, err := w.w.Write(out)
-	return err
+	w.arena, w.recs = nil, nil
+	return nil
 }
 
 // Reader provides O(1) lookups over a CDB file.
@@ -397,7 +432,7 @@ func (r *Reader) Count() int {
 	if r == nil || len(r.data) < headerSize {
 		return 0
 	}
-	seen := map[uint32]bool{}
+	n := 0 // each record has exactly one non-empty slot; no map, so 10M-key files count cheaply
 	for t := 0; t < tableCount; t++ {
 		off := t * 8
 		pos := binary.LittleEndian.Uint32(r.data[off : off+4])
@@ -409,11 +444,11 @@ func (r *Reader) Count() int {
 			ent := int(pos) + int(i)*8
 			spos := binary.LittleEndian.Uint32(r.data[ent+4 : ent+8])
 			if spos != 0 {
-				seen[spos] = true
+				n++
 			}
 		}
 	}
-	return len(seen)
+	return n
 }
 
 // Walk visits every record until fn returns an error.

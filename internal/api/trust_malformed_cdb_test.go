@@ -12,7 +12,7 @@ import (
 
 func TestTrustLookupMalformedActiveCDBReportsLookupError(t *testing.T) {
 	e := newTestEnv(t, true, true)
-	e.mustLogin(t, "admin", "admin")
+	e.mustLogin(t, "admin", "dev-test-admin-password")
 
 	path := filepath.Join(e.root, "etc/unbound/db/blacklist.db")
 	raw := writeAPICDB(t, path, "broken.example")

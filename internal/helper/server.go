@@ -14,12 +14,14 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"golang.org/x/sys/unix"
 
 	"dnsku/internal/apply"
 	"dnsku/internal/engine"
+	"dnsku/internal/render"
 )
 
 type Deps struct {
@@ -33,12 +35,20 @@ type Deps struct {
 	Evidence     engine.EvidenceSource
 	DB           *sql.DB
 	Updater      *engine.Updater
+	Paths        render.Paths
+	Migration    *MigrationDeps // nil disables the import and backup ops
+	// ClientUID is the unprivileged web user allowed to connect besides root;
+	// SocketGID owns the socket (mode 0660). Zero means root only.
+	ClientUID uint32
+	SocketGID uint32
 }
 
 type server struct {
 	deps         Deps
 	token        string
 	applyMu      sync.Mutex
+	ownershipMu  sync.Mutex
+	tproxyOwned  map[string]string
 	allowedUIDs  map[uint32]bool
 	controlBin   string
 	systemctlBin string
@@ -65,7 +75,7 @@ func Serve(ctx context.Context, socket, tokenFile string, deps Deps) error {
 	s := &server{
 		deps:         deps,
 		token:        token,
-		allowedUIDs:  map[uint32]bool{0: true, uint32(os.Getuid()): true},
+		allowedUIDs:  map[uint32]bool{0: true, uint32(os.Getuid()): true, deps.ClientUID: true},
 		controlBin:   deps.ControlBin,
 		systemctlBin: deps.SystemctlBin,
 	}
@@ -89,12 +99,18 @@ func Serve(ctx context.Context, socket, tokenFile string, deps Deps) error {
 	if err := os.MkdirAll(dir(socket), 0755); err != nil {
 		return err
 	}
+	go trimQueryLogLoop(ctx, s.deps.Paths.QueryLog(), time.Minute)
 	_ = os.Remove(socket)
 	ln, err := net.Listen("unix", socket)
 	if err != nil {
 		return err
 	}
 	defer ln.Close()
+	if deps.SocketGID != 0 {
+		if err := os.Chown(socket, -1, int(deps.SocketGID)); err != nil {
+			return err
+		}
+	}
 	if err := os.Chmod(socket, 0660); err != nil {
 		return err
 	}
@@ -126,7 +142,8 @@ func dir(path string) string {
 	return path[:i]
 }
 
-func peerUID(conn net.Conn) (uint32, error) {
+// PeerUID returns the uid of the process on the other end of a unix socket.
+func PeerUID(conn net.Conn) (uint32, error) {
 	uc, ok := conn.(*net.UnixConn)
 	if !ok {
 		return 0, errors.New("not a unix connection")
@@ -150,7 +167,7 @@ func peerUID(conn net.Conn) (uint32, error) {
 
 func (s *server) handle(parent context.Context, conn net.Conn) {
 	defer conn.Close()
-	uid, err := peerUID(conn)
+	uid, err := PeerUID(conn)
 	if err != nil || !s.allowedUIDs[uid] {
 		_ = writeFrame(conn, Frame{Type: "error", Code: "unauthorized", Error: "peer not permitted"})
 		return
@@ -184,7 +201,13 @@ func (s *server) handle(parent context.Context, conn net.Conn) {
 			s.respond(conn, nil, &RemoteError{Code: "unavailable", Message: "applier not configured"})
 			return
 		}
-		if !s.applyMu.TryLock() {
+		// Never the caller's choice: these are the files root overwrites.
+		req.Apply.Paths = s.deps.Paths
+		if err := checkSnippet(s.deps.Paths, req.Apply.State.Settings["panel_custom_conf"]); err != nil {
+			s.respond(conn, nil, err)
+			return
+		}
+		if !s.lockApply() {
 			s.respond(conn, nil, &RemoteError{Code: "busy", Message: "another apply is in progress"})
 			return
 		}
@@ -212,37 +235,50 @@ func (s *server) handle(parent context.Context, conn net.Conn) {
 	case OpEngineUpdate:
 		s.handleEngineUpdate(ctx, conn, req)
 	case OpServiceReload:
-		out, err := s.deps.Env.Run(ctx, s.controlBin, "reload")
-		if err == nil {
-			err = s.verifyUnboundHealth(ctx)
-		}
-		if err != nil {
-			s.recordCrashEvidence(ctx)
-			s.respond(conn, nil, &RemoteError{Code: "service_unhealthy", Message: strings.TrimSpace(out + " " + err.Error())})
-			return
-		}
-		s.respond(conn, map[string]any{"ok": true, "output": strings.TrimSpace(out)}, nil)
+		res, err := s.serviceReload(ctx)
+		s.respond(conn, res, err)
 	case OpServiceRestart:
-		out, err := s.deps.Env.Run(ctx, s.systemctlBin, "restart", "unbound")
-		if err == nil {
-			err = s.verifyUnboundHealth(ctx)
-		}
-		if err != nil {
-			s.recordCrashEvidence(ctx)
-			s.respond(conn, nil, &RemoteError{Code: "service_unhealthy", Message: strings.TrimSpace(out + " " + err.Error())})
+		res, err := s.serviceRestart(ctx)
+		s.respond(conn, res, err)
+	case OpLogsClear:
+		res, err := s.logsClear()
+		s.respond(conn, res, err)
+	case OpMaintReboot:
+		res, err := s.maintReboot(ctx)
+		s.respond(conn, res, err)
+	case OpPanelUpdateCheck:
+		res, err := s.panelUpdateCheck(ctx)
+		s.respond(conn, res, err)
+	case OpPanelUpdateStart:
+		var in PanelUpdateInput
+		if err := decodeIn(req.In, &in); err != nil {
+			s.respond(conn, nil, err)
 			return
 		}
-		s.respond(conn, map[string]any{"ok": true, "output": strings.TrimSpace(out)}, nil)
+		res, err := s.panelUpdate(ctx, in)
+		s.respond(conn, res, err)
 	case OpStatsDump:
-		out, err := s.deps.Env.Run(ctx, s.controlBin, "stats")
-		s.respond(conn, map[string]any{"output": out}, err)
+		res, err := s.statsDump(ctx)
+		s.respond(conn, res, err)
 	case OpStatsClients:
-		out, err := s.deps.Env.Run(ctx, s.controlBin, "stats", "clients")
-		s.respond(conn, map[string]any{"output": out}, err)
+		res, err := s.statsClients(ctx)
+		s.respond(conn, res, err)
+	case OpRequestsTail:
+		var in RequestsTailInput
+		if err := decodeIn(req.In, &in); err != nil {
+			s.respond(conn, nil, err)
+			return
+		}
+		res, err := s.requestsTail(in)
+		s.respond(conn, res, err)
 	case OpStatsReset:
-		out, err := s.deps.Env.Run(ctx, s.controlBin, "stats_noreset")
-		_ = out
-		s.respond(conn, map[string]any{"ok": err == nil}, err)
+		var in StatsResetInput
+		if err := decodeIn(req.In, &in); err != nil {
+			s.respond(conn, nil, err)
+			return
+		}
+		res, err := s.statsReset(ctx, in)
+		s.respond(conn, res, err)
 	case OpBlocklistUpd:
 		s.handleBlocklistUpdate(ctx, conn, req)
 	case OpCDBValidate:
@@ -251,6 +287,137 @@ func (s *server) handle(parent context.Context, conn net.Conn) {
 		s.handleCDBSwap(ctx, conn, req)
 	case OpCDBRollback:
 		s.handleCDBRollback(ctx, conn, req)
+	case OpNftApply:
+		var in NftApplyInput
+		if err := decodeIn(req.In, &in); err != nil {
+			s.respond(conn, nil, err)
+			return
+		}
+		res, err := s.nftApply(ctx, in)
+		s.respond(conn, res, err)
+	case OpNftVerify:
+		var in NftVerifyInput
+		if err := decodeIn(req.In, &in); err != nil {
+			s.respond(conn, nil, err)
+			return
+		}
+		res, err := s.nftVerify(ctx, in)
+		s.respond(conn, res, err)
+	case OpTProxyApply:
+		var in TProxyApplyInput
+		if err := decodeIn(req.In, &in); err != nil {
+			s.respond(conn, nil, err)
+			return
+		}
+		res, err := s.tproxyApply(ctx, in)
+		s.respond(conn, res, err)
+	case OpTProxyVerify:
+		var in TProxyVerifyInput
+		if err := decodeIn(req.In, &in); err != nil {
+			s.respond(conn, nil, err)
+			return
+		}
+		res, err := s.tproxyVerify(ctx, in)
+		s.respond(conn, res, err)
+	case OpTProxyCleanup:
+		var in TProxyCleanupInput
+		if err := decodeIn(req.In, &in); err != nil {
+			s.respond(conn, nil, err)
+			return
+		}
+		res, err := s.tproxyCleanup(ctx, in)
+		s.respond(conn, res, err)
+	case OpTProxyRoutes:
+		var in TProxyRoutesInput
+		if err := decodeIn(req.In, &in); err != nil {
+			s.respond(conn, nil, err)
+			return
+		}
+		res, err := s.tproxyRoutesApply(ctx, in)
+		s.respond(conn, res, err)
+	case OpTProxyRouteVer:
+		var in TProxyRoutesInput
+		if err := decodeIn(req.In, &in); err != nil {
+			s.respond(conn, nil, err)
+			return
+		}
+		res, err := s.tproxyRoutesVerify(ctx, in)
+		s.respond(conn, res, err)
+	case OpTProxyRoutesCleanup:
+		var in TProxyRoutesInput
+		if err := decodeIn(req.In, &in); err != nil {
+			s.respond(conn, nil, err)
+			return
+		}
+		res, err := s.tproxyRoutesCleanup(ctx, in)
+		s.respond(conn, res, err)
+	case OpUnboundZones:
+		var in UnboundZonesInput
+		if err := decodeIn(req.In, &in); err != nil {
+			s.respond(conn, nil, err)
+			return
+		}
+		res, err := s.unboundZonesList(ctx, in)
+		s.respond(conn, res, err)
+	case OpUnboundZoneRem:
+		var in UnboundZoneRemoveInput
+		if err := decodeIn(req.In, &in); err != nil {
+			s.respond(conn, nil, err)
+			return
+		}
+		res, err := s.unboundZoneRemove(ctx, in)
+		s.respond(conn, res, err)
+	case OpSNMPApply:
+		var in SNMPApplyInput
+		if err := decodeIn(req.In, &in); err != nil {
+			s.respond(conn, nil, err)
+			return
+		}
+		res, err := s.snmpApply(ctx, in)
+		s.respond(conn, res, err)
+	case OpFail2banStatus:
+		var in Fail2banStatusInput
+		if err := decodeIn(req.In, &in); err != nil {
+			s.respond(conn, nil, err)
+			return
+		}
+		res, err := s.fail2banStatus(ctx, in)
+		s.respond(conn, res, err)
+	case OpFail2banUnban:
+		var in Fail2banUnbanInput
+		if err := decodeIn(req.In, &in); err != nil {
+			s.respond(conn, nil, err)
+			return
+		}
+		res, err := s.fail2banUnban(ctx, in)
+		s.respond(conn, res, err)
+	case OpFail2banConf:
+		var in Fail2banApplyInput
+		if err := decodeIn(req.In, &in); err != nil {
+			s.respond(conn, nil, err)
+			return
+		}
+		res, err := s.fail2banApplyConfig(ctx, in)
+		s.respond(conn, res, err)
+	case OpPortStatus:
+		res, err := s.portStatus(ctx)
+		s.respond(conn, res, err)
+	case OpPortApply:
+		var in PortApplyInput
+		if err := decodeIn(req.In, &in); err != nil {
+			s.respond(conn, nil, err)
+			return
+		}
+		res, err := s.portApply(ctx, in)
+		s.respond(conn, res, err)
+	case OpImportScan, OpImportApply, OpBackupCreate, OpBackupRestore:
+		if !s.lockApply() {
+			s.respond(conn, nil, &RemoteError{Code: "busy", Message: "another apply is in progress"})
+			return
+		}
+		defer s.applyMu.Unlock()
+		res, err := s.migrationOp(ctx, req.Op, req.In)
+		s.respond(conn, res, err)
 	default:
 		if isKnownOp(req.Op) {
 			s.respond(conn, nil, &RemoteError{Code: "not_implemented", Message: "operation not implemented in this milestone"})
@@ -265,10 +432,43 @@ func isKnownOp(op string) bool {
 	case OpDriftCheck, OpEngineSupport, OpBlocklistUpd, OpCDBValidate, OpCDBSwap, OpCDBRollback,
 		OpUnboundLookup, OpUnboundZones, OpUnboundZoneRem, OpNftApply, OpNftVerify,
 		OpTProxyApply, OpTProxyVerify, OpTProxyCleanup, OpTProxyRoutes, OpTProxyRouteVer,
+		OpTProxyRoutesCleanup, OpSNMPApply,
 		OpFail2banStatus, OpFail2banUnban, OpFail2banConf, OpPortValidate, OpPortApplyWeb,
-		OpPortApplySSH, OpMaintGraph, OpMaintReset, OpMaintReboot, OpImportScan, OpImportApply,
+		OpPortApplySSH, OpMaintReset, OpImportScan, OpImportApply,
 		OpBackupCreate, OpBackupRestore:
 		return true
+	}
+	return false
+}
+
+func (s *server) systemctl() string {
+	if s.systemctlBin != "" {
+		return s.systemctlBin
+	}
+	if s.deps.SystemctlBin != "" {
+		return s.deps.SystemctlBin
+	}
+	return engine.SystemctlPath
+}
+
+func (s *server) control() string {
+	if s.controlBin != "" {
+		return s.controlBin
+	}
+	if s.deps.ControlBin != "" {
+		return s.deps.ControlBin
+	}
+	return "/usr/local/sbin/unbound-control"
+}
+
+// lockApply waits briefly: an operation answers its caller just before it
+// releases applyMu, so the caller's next request may arrive a moment early.
+func (s *server) lockApply() bool {
+	for range 25 {
+		if s.applyMu.TryLock() {
+			return true
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 	return false
 }
@@ -303,3 +503,23 @@ func writeFrame(w io.Writer, v any) error {
 }
 
 var _ = time.Now
+
+// ErrLocked means another helper or `dnsku migrate --apply` holds the mutation lock.
+var ErrLocked = errors.New("helper lain atau dnsku migrate --apply sedang berjalan")
+
+// LockMutations takes the cross-process lock that serializes the helper with
+// `dnsku migrate --apply`. It is held until the returned file is closed.
+func LockMutations(path string) (*os.File, error) {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		f.Close()
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			return nil, ErrLocked
+		}
+		return nil, err
+	}
+	return f, nil
+}

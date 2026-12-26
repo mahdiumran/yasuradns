@@ -1,0 +1,13 @@
+[Unit]
+Description=dnsku TProxy policy routing
+After=network-pre.target network-online.target
+Wants=network-online.target
+Before=unbound.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/dnsku helper tproxy-routes apply
+
+[Install]
+WantedBy=multi-user.target

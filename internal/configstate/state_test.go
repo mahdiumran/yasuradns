@@ -97,3 +97,22 @@ func TestListRevisionsNewestFirst(t *testing.T) {
 		t.Fatalf("%+v", rows)
 	}
 }
+
+// A snapshot taken before a setting key existed must reset that key, not keep the draft value.
+func TestRestoreResetsKeysMissingFromSnapshot(t *testing.T) {
+	d := testDB2(t)
+	ctx := context.Background()
+	if _, err := d.Exec(`INSERT INTO settings(k,v) VALUES('val_permissive_mode','yes') ON CONFLICT(k) DO UPDATE SET v='yes'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := Restore(ctx, d, State{Settings: map[string]string{"dnssec": "no"}}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(ctx, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Settings["val_permissive_mode"] != "no" || got.Settings["dnssec"] != "no" {
+		t.Fatalf("settings=%v", got.Settings)
+	}
+}

@@ -1,0 +1,35 @@
+.users-page .page-header { align-items: flex-start; gap: 1rem; }
+.users-page .page-header p { margin: .45rem 0 0; color: var(--text-muted); }
+.users-table-card { overflow: hidden; }
+.users-table-scroll { width: 100%; overflow-x: auto; }
+.users-table { width: 100%; border-collapse: collapse; }
+.users-table th, .users-table td { padding: .8rem .75rem; text-align: left; vertical-align: middle; }
+.users-table th { color: var(--text-muted); font-size: .8rem; font-weight: 600; border-bottom: 1px solid var(--border); }
+.users-table td { border-bottom: 1px solid var(--border-subtle, var(--border)); }
+.users-table tbody tr:last-child td { border-bottom: 0; }
+.users-table td:first-child strong { overflow-wrap: anywhere; }
+.users-self { display: inline-block; margin-left: .5rem; color: var(--text-muted); font-size: .78rem; }
+.users-actions { display: flex; justify-content: flex-end; gap: .15rem; }
+.users-actions .btn { min-width: 44px; min-height: 44px; }
+.users-state, .users-empty { display: grid; justify-items: center; gap: .75rem; padding: 2.5rem 1rem; text-align: center; }
+.users-empty h2, .users-empty p { margin: 0; }
+.users-empty p { max-width: 32rem; color: var(--text-muted); }
+.users-form { display: grid; gap: 1rem; }
+.users-form .form-field { display: grid; gap: .4rem; }
+.users-form .field-hint { margin: 0; color: var(--text-muted); font-size: .85rem; }
+.users-form .dialog-footer { display: flex; justify-content: flex-end; gap: .5rem; margin-top: .5rem; }
+.users-warning { margin: 0; color: var(--danger, #a32222); }
+@media (max-width: 680px) {
+  .users-page .page-header { display: flex; flex-direction: column; }
+  .users-page .page-header > button { width: 100%; min-height: 44px; }
+  .users-table-scroll { overflow: visible; }
+  .users-table, .users-table tbody, .users-table tr, .users-table td { display: block; width: 100%; }
+  .users-table thead { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+  .users-table tbody { display: grid; gap: .75rem; }
+  .users-table tr { padding: .65rem .8rem; border: 1px solid var(--border); border-radius: .5rem; }
+  .users-table td { display: flex; align-items: center; justify-content: space-between; gap: .8rem; padding: .4rem 0; border: 0; }
+  .users-table td::before { content: attr(data-label); flex: 0 0 5rem; color: var(--text-muted); font-size: .8rem; }
+  .users-table td:last-child { display: block; padding-top: .6rem; }
+  .users-table td:last-child::before { display: block; margin-bottom: .3rem; }
+  .users-actions { justify-content: flex-start; flex-wrap: wrap; }
+}

@@ -69,6 +69,18 @@ func BumpDraft(ctx context.Context, db *sql.DB) (int64, error) {
 		return 0, err
 	}
 	defer tx.Rollback()
+	n, err := BumpDraftTx(ctx, tx)
+	if err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return n, nil
+}
+
+// BumpDraftTx bumps the draft revision inside the caller's transaction.
+func BumpDraftTx(ctx context.Context, tx *sql.Tx) (int64, error) {
 	var v string
 	_ = tx.QueryRowContext(ctx, `SELECT v FROM settings WHERE k='draft_revision'`).Scan(&v)
 	var n int64
@@ -77,9 +89,6 @@ func BumpDraft(ctx context.Context, db *sql.DB) (int64, error) {
 	}
 	n++
 	if _, err := tx.ExecContext(ctx, `INSERT INTO settings(k,v) VALUES('draft_revision',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v`, itoa(n)); err != nil {
-		return 0, err
-	}
-	if err := tx.Commit(); err != nil {
 		return 0, err
 	}
 	return n, nil

@@ -112,6 +112,8 @@ func defaultSettingsMap() map[string]string {
 		"tproxy_enabled":          "no",
 		"extended_statistics":     "yes",
 		"query_streaming_enabled": "no",
+		"val_permissive_mode":     "no",
+		"local_root_zones":        "no",
 		"bloomfilter_size":        "256m",
 		"bloomfilter_interval":    "86400",
 		"bloomfilter_threshold":   "200",
@@ -121,6 +123,7 @@ func defaultSettingsMap() map[string]string {
 		"fail2ban_ssh_findtime":   "10m",
 		"fail2ban_ssh_maxretry":   "5",
 		"snmp_community":          "",
+		"snmp_enabled":            "no",
 		"cache_msg":               "256m",
 		"cache_rrset":             "640m",
 		"cache_key":               "256m",
@@ -134,7 +137,18 @@ func Defaults() State {
 	return State{Settings: defaultSettingsMap()}
 }
 
-func Load(ctx context.Context, db *sql.DB) (State, error) {
+type dbQueryer interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+func Load(ctx context.Context, db *sql.DB) (State, error) { return load(ctx, db) }
+
+// LoadTx loads the draft state inside an existing transaction, avoiding a
+// deadlock with single-connection SQLite when a draft mutation holds the
+// write lock.
+func LoadTx(ctx context.Context, tx *sql.Tx) (State, error) { return load(ctx, tx) }
+
+func load(ctx context.Context, db dbQueryer) (State, error) {
 	st := State{Settings: map[string]string{}}
 	rows, err := db.QueryContext(ctx, `SELECT k, v FROM settings`)
 	if err != nil {
@@ -176,7 +190,7 @@ func Load(ctx context.Context, db *sql.DB) (State, error) {
 	return st, nil
 }
 
-func loadExtras(ctx context.Context, db *sql.DB, st *State) error {
+func loadExtras(ctx context.Context, db dbQueryer, st *State) error {
 	rows, err := db.QueryContext(ctx, `SELECT id, domain, note, created_at, updated_at FROM whitelist_entries ORDER BY domain`)
 	if err != nil {
 		return err
@@ -330,6 +344,15 @@ func stableSort(st *State) {
 		return st.Clients[i].CIDR < st.Clients[j].CIDR
 	})
 	sort.SliceStable(st.ForwarderZones, func(i, j int) bool { return st.ForwarderZones[i].Name < st.ForwarderZones[j].Name })
+	sort.SliceStable(st.ParentResolvers, func(i, j int) bool {
+		if st.ParentResolvers[i].Sort != st.ParentResolvers[j].Sort {
+			return st.ParentResolvers[i].Sort < st.ParentResolvers[j].Sort
+		}
+		if st.ParentResolvers[i].ID != st.ParentResolvers[j].ID {
+			return st.ParentResolvers[i].ID < st.ParentResolvers[j].ID
+		}
+		return st.ParentResolvers[i].Addr < st.ParentResolvers[j].Addr
+	})
 	sort.SliceStable(st.Hosts, func(i, j int) bool {
 		if st.Hosts[i].IP != st.Hosts[j].IP {
 			return st.Hosts[i].IP < st.Hosts[j].IP
@@ -348,7 +371,13 @@ func Restore(ctx context.Context, db *sql.DB, s State) error {
 		return err
 	}
 	defer tx.Rollback()
+	// A snapshot older than a setting key lacks it; reset that key to its default
+	// instead of leaving the current draft value behind.
+	settings := defaultSettingsMap()
 	for k, v := range s.Settings {
+		settings[k] = v
+	}
+	for k, v := range settings {
 		if k == "draft_revision" || k == "applied_revision" {
 			continue
 		}

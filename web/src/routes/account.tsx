@@ -13,6 +13,7 @@ import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { Spinner } from "../components/ui/spinner";
 import { Table } from "../components/ui/table";
+import { TwoFactorCard } from "../components/account/TwoFactorCard";
 import { useNavigate } from "@tanstack/react-router";
 
 const roleLabels: Record<string, string> = {
@@ -37,8 +38,8 @@ export function AccountPage() {
   const changePassword = async (e: FormEvent) => {
     e.preventDefault();
     setPwError("");
-    if (next.length < 8) {
-      setPwError("Kata sandi baru minimal 8 karakter");
+    if (next.length < 12) {
+      setPwError("Kata sandi baru minimal 12 karakter");
       return;
     }
     if (next !== confirm) {
@@ -68,7 +69,7 @@ export function AccountPage() {
     setSessionError("");
     setRevoking(id);
     try {
-      await api(`/api/sessions/${id}`, { method: "DELETE" });
+      await api(`/api/account/sessions/${id}`, { method: "DELETE" });
       if (isCurrent) {
         await logout();
         void navigate({ to: "/login" });
@@ -108,7 +109,7 @@ export function AccountPage() {
         <Card>
           <CardHeader
             title="Ubah kata sandi"
-            description="Kata sandi minimal 8 karakter. Sesi lain akan dicabut setelah perubahan."
+            description="Kata sandi minimal 12 karakter. Sesi lain akan dicabut setelah perubahan."
             action={<KeyRound size={18} className="muted-icon" />}
           />
           <CardBody>
@@ -173,18 +174,12 @@ export function AccountPage() {
                 <span className="kv-label">Peran</span>
                 <strong className="kv-value">{user ? roleLabels[user.role] ?? user.role : "—"}</strong>
               </div>
-              <div>
-                <span className="kv-label">Verifikasi dua langkah (TOTP)</span>
-                <strong className="kv-value">{user?.totp_enabled ? "Aktif" : "Belum aktif"}</strong>
-              </div>
-            </div>
-            <div className="note-row compact">
-              <ShieldCheck size={16} aria-hidden="true" />
-              <p>Kelola TOTP dan kode pemulihan akan tersedia pada layar Keamanan.</p>
             </div>
           </CardBody>
         </Card>
       </div>
+
+      <TwoFactorCard />
 
       <Card>
         <CardHeader

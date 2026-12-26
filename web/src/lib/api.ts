@@ -81,7 +81,7 @@ export async function api<T>(path: string, init: APIRequestInit = {}): Promise<T
   }
 
   if (!res.ok) {
-    if (res.status === 401 && path !== "/api/login") {
+    if (res.status === 401 && path !== "/api/login" && path !== "/api/login/2fa") {
       csrfToken = null;
       notifyUnauthorized();
     }

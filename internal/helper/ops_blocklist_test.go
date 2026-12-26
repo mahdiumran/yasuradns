@@ -14,6 +14,7 @@ import (
 	"dnsku/internal/blocklist"
 	"dnsku/internal/cdb"
 	"dnsku/internal/db"
+	"dnsku/internal/render"
 )
 
 func helperWriteCDB(t *testing.T, path string, domains ...string) []byte {
@@ -43,10 +44,10 @@ func helperWriteCDB(t *testing.T, path string, domains ...string) []byte {
 
 func TestHelperCDBValidateAndReject(t *testing.T) {
 	dir := t.TempDir()
-	good := filepath.Join(dir, "good.cdb")
+	good := filepath.Join(dir, "var/lib/dnsku/good.cdb")
 	helperWriteCDB(t, good, "a.example", "b.example")
 	env := &apply.SimulatedEnv{}
-	c, stop := testServer(t, Deps{Env: env})
+	c, stop := testServer(t, Deps{Env: env, Paths: render.Paths{Root: dir}})
 	defer stop()
 	var res CDBValidateResult
 	if err := c.Call(context.Background(), OpCDBValidate, CDBValidateInput{Path: good, MinCount: 2}, &res); err != nil {
@@ -60,7 +61,7 @@ func TestHelperCDBValidateAndReject(t *testing.T) {
 	if !errors.As(err, &re) || re.Code != "invalid_cdb" {
 		t.Fatalf("err=%v", err)
 	}
-	bad := filepath.Join(dir, "bad.cdb")
+	bad := filepath.Join(dir, "var/lib/dnsku/bad.cdb")
 	_ = os.WriteFile(bad, []byte("bad"), 0644)
 	err = c.Call(context.Background(), OpCDBValidate, CDBValidateInput{Path: bad}, nil)
 	if !errors.As(err, &re) || re.Code != "invalid_cdb" {
@@ -70,9 +71,9 @@ func TestHelperCDBValidateAndReject(t *testing.T) {
 
 func TestHelperCDBSwapProbeAndFailureEvent(t *testing.T) {
 	dir := t.TempDir()
-	target := filepath.Join(dir, "blacklist.db")
+	target := filepath.Join(dir, "etc/unbound/db/blacklist.db")
 	prev := target + ".prev"
-	staged := filepath.Join(dir, "new.cdb")
+	staged := filepath.Join(dir, "var/lib/dnsku/staging/new.cdb")
 	oldData := helperWriteCDB(t, target, "old.example")
 	helperWriteCDB(t, staged, "blocked.test", "other.test")
 	sqlDB, err := db.OpenAndMigrate(context.Background(), filepath.Join(dir, "h.db"))
@@ -82,7 +83,7 @@ func TestHelperCDBSwapProbeAndFailureEvent(t *testing.T) {
 	defer sqlDB.Close()
 
 	env := &apply.SimulatedEnv{ProbeAnswers: map[string][]string{"blocked.test": {"10.10.10.10"}}}
-	c, stop := testServer(t, Deps{Env: env, DB: sqlDB})
+	c, stop := testServer(t, Deps{Env: env, DB: sqlDB, Paths: render.Paths{Root: dir}})
 	defer stop()
 	var res blocklist.SwapResult
 	err = c.Call(context.Background(), OpCDBSwap, CDBSwapInput{
@@ -101,7 +102,7 @@ func TestHelperCDBSwapProbeAndFailureEvent(t *testing.T) {
 	}
 
 	// Now a failing probe: staged2 has blocked.test but simulated env returns wrong IP.
-	staged2 := filepath.Join(dir, "new2.cdb")
+	staged2 := filepath.Join(dir, "var/lib/dnsku/staging/new2.cdb")
 	helperWriteCDB(t, staged2, "blocked.test")
 	env.ProbeAnswers["blocked.test"] = []string{"9.9.9.9"}
 	prevBefore, _ := os.ReadFile(target)
@@ -147,11 +148,11 @@ func TestHelperCDBSwapProbeAndFailureEvent(t *testing.T) {
 
 func TestHelperCDBRollback(t *testing.T) {
 	dir := t.TempDir()
-	target := filepath.Join(dir, "blacklist.db")
+	target := filepath.Join(dir, "etc/unbound/db/blacklist.db")
 	prev := target + ".prev"
 	helperWriteCDB(t, target, "new.example")
 	prevData := helperWriteCDB(t, prev, "old.example")
-	c, stop := testServer(t, Deps{Env: &apply.SimulatedEnv{}})
+	c, stop := testServer(t, Deps{Env: &apply.SimulatedEnv{}, Paths: render.Paths{Root: dir}})
 	defer stop()
 	var res CDBRollbackResult
 	if err := c.Call(context.Background(), OpCDBRollback, CDBRollbackInput{TargetPath: target, PrevPath: prev}, &res); err != nil {
@@ -164,7 +165,7 @@ func TestHelperCDBRollback(t *testing.T) {
 	if !bytes.Equal(got, prevData) {
 		t.Fatal("rollback mismatch")
 	}
-	err := c.Call(context.Background(), OpCDBRollback, CDBRollbackInput{TargetPath: target, PrevPath: filepath.Join(dir, "missing")}, nil)
+	err := c.Call(context.Background(), OpCDBRollback, CDBRollbackInput{TargetPath: target, PrevPath: filepath.Join(dir, "etc/unbound/db/missing")}, nil)
 	var re *RemoteError
 	if !errors.As(err, &re) || re.Code != "rollback_failed" {
 		t.Fatalf("err=%v", err)
@@ -181,14 +182,17 @@ func TestHelperBlocklistUpdatePipelineAndFailureEvent(t *testing.T) {
 	if _, err := sqlDB.Exec(`INSERT INTO lamanlabuh_ips(ip,family,enabled,sort) VALUES('10.10.10.10','v4',1,0)`); err != nil {
 		t.Fatal(err)
 	}
-	cache := filepath.Join(dir, "source.norm")
+	cache := filepath.Join(dir, "var/lib/dnsku/blocklist/source.norm")
+	if err := os.MkdirAll(filepath.Dir(cache), 0755); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(cache, []byte("a.example\nb.example\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	target := filepath.Join(dir, "db/blacklist.db")
-	staging := filepath.Join(dir, "staging/blocklist")
+	target := filepath.Join(dir, "etc/unbound/db/blacklist.db")
+	staging := filepath.Join(dir, "var/lib/dnsku/staging/blocklist")
 	env := &apply.SimulatedEnv{ProbeAnswers: map[string][]string{"a.example": {"10.10.10.10"}}}
-	c, stop := testServer(t, Deps{Env: env, DB: sqlDB})
+	c, stop := testServer(t, Deps{Env: env, DB: sqlDB, Paths: render.Paths{Root: dir}})
 	defer stop()
 	opts := blocklist.RunOptions{
 		LocalBlacklist:  []blocklist.BlacklistEntry{{Kind: "domain", Value: "manual.example"}},
@@ -253,5 +257,33 @@ func TestHelperBlocklistUpdatePipelineAndFailureEvent(t *testing.T) {
 	}
 	if !strings.Contains(failedDetail, "probe_failed") {
 		t.Fatalf("failed detail=%s", failedDetail)
+	}
+}
+
+func TestHelperRejectsPathsOutsideFixedDirs(t *testing.T) {
+	dir := t.TempDir()
+	c, stop := testServer(t, Deps{Env: &apply.SimulatedEnv{}, Paths: render.Paths{Root: dir}})
+	defer stop()
+	inside := filepath.Join(dir, "etc/unbound/db/blacklist.db")
+	for name, in := range map[string]any{
+		"swap target":   CDBSwapInput{StagedCDB: filepath.Join(dir, "var/lib/dnsku/x.cdb"), TargetPath: "/etc/shadow"},
+		"swap staged":   CDBSwapInput{StagedCDB: "/etc/shadow", TargetPath: inside},
+		"swap traverse": CDBSwapInput{StagedCDB: filepath.Join(dir, "var/lib/dnsku/x.cdb"), TargetPath: dir + "/etc/unbound/db/../../passwd"},
+		"rollback prev": CDBRollbackInput{TargetPath: inside, PrevPath: filepath.Join(dir, "elsewhere")},
+	} {
+		op := OpCDBSwap
+		if _, ok := in.(CDBRollbackInput); ok {
+			op = OpCDBRollback
+		}
+		err := c.Call(context.Background(), op, in, nil)
+		var re *RemoteError
+		if !errors.As(err, &re) || re.Code != "bad_request" {
+			t.Fatalf("%s: err=%v", name, err)
+		}
+	}
+	var re *RemoteError
+	err := c.Call(context.Background(), OpBlocklistUpd, BlocklistUpdateInput{StagingDir: "/tmp/evil", CDBTarget: inside}, nil)
+	if !errors.As(err, &re) || re.Code != "bad_request" {
+		t.Fatalf("update: err=%v", err)
 	}
 }

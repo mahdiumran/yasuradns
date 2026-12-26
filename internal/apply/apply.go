@@ -1,6 +1,7 @@
 package apply
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -48,6 +49,7 @@ type Request struct {
 	PreviousState    configstate.State
 	RestartConfirmed bool
 	Paths            render.Paths
+	OperatorIP       string
 }
 
 type Step struct {
@@ -86,7 +88,10 @@ type Options struct {
 	BlockedProbeDomain, AllowedProbeDomain string
 	StrictAllowedProbe                     bool
 	AllowTakeover                          bool
-	Now                                    func() time.Time
+	// Takeover optionally permits replacing this hand-written unbound.conf (after an import).
+	Takeover func(ctx context.Context, conf []byte) (bool, error)
+	Ops      OpCaller
+	Now      func() time.Time
 }
 
 type Service struct {
@@ -105,7 +110,7 @@ func New(env Env, opts Options) *Service {
 		opts.SystemctlBin = "/usr/bin/systemctl"
 	}
 	if opts.StagingDir == "" {
-		opts.StagingDir = "/var/lib/dnsku/staging"
+		opts.StagingDir = "/run/dnsku/staging"
 	}
 	if opts.Now == nil {
 		opts.Now = env.Now
@@ -134,7 +139,7 @@ func (s *Service) Apply(ctx context.Context, req Request, emit func(Step)) (Resu
 
 	// guard stage
 	start := time.Now()
-	if err := s.guard(req.Paths, req.PreviousState, req.State); err != nil {
+	if err := s.guard(ctx, req.Paths); err != nil {
 		emitStep("guard", "error", "", start, err)
 		return res, err
 	}
@@ -142,6 +147,9 @@ func (s *Service) Apply(ctx context.Context, req Request, emit func(Step)) (Resu
 	if err != nil {
 		emitStep("guard", "error", "", start, err)
 		return res, err
+	}
+	if activation.Kind == "none" {
+		activation = render.WithFileChanges(activation, s.filesDiffer(req))
 	}
 	res.Activation = activation.Kind
 	emitStep("guard", "ok", activation.Kind, start, nil)
@@ -177,6 +185,11 @@ func (s *Service) Apply(ctx context.Context, req Request, emit func(Step)) (Resu
 		return res, err
 	}
 	keys := sortedKeys(stageFiles)
+	// unbound-checkconf requires the directory of logfile: to exist.
+	if err := s.env.MkdirAll(filepath.Dir(stagePaths.QueryLog())); err != nil {
+		emitStep("render", "error", "", start, err)
+		return res, err
+	}
 	for _, p := range keys {
 		if err := s.env.MkdirAll(filepath.Dir(p)); err != nil {
 			emitStep("render", "error", "", start, err)
@@ -202,6 +215,9 @@ func (s *Service) Apply(ctx context.Context, req Request, emit func(Step)) (Resu
 		return res, coded("checkconf_failed", "validasi unbound-checkconf gagal: "+msg)
 	}
 	emitStep("validate", "ok", strings.TrimSpace(out), start, nil)
+	for _, p := range keys { // staging is on tmpfs; a rejected set stays for diagnosis
+		_ = s.env.Remove(p)
+	}
 
 	// render production
 	prodFiles, err := render.Render(req.State, req.Paths)
@@ -232,16 +248,30 @@ func (s *Service) Apply(ctx context.Context, req Request, emit func(Step)) (Resu
 	}
 	emitStep("snapshot", "ok", fmt.Sprintf("%d file", len(prodKeys)), start, nil)
 
+	tproxyEnabled := boolSetting(req.State.Settings, "tproxy_enabled")
+	prevTProxy := boolSetting(req.PreviousState.Settings, "tproxy_enabled")
+	tproxyChanged := s.opts.Ops != nil && tproxyEnabled != prevTProxy
+	clientsChanged := s.opts.Ops != nil && !sameClients(req.PreviousState.Clients, req.State.Clients)
+	// The first Apply on a host must load the client ACL even when the client list is
+	// untouched; otherwise the resolver stays open to everyone.
+	firstACL := s.opts.Ops != nil && !strings.HasPrefix(string(snapshots[req.Paths.ClientSet4()].data), render.Header)
+	nftNeeded := s.opts.Ops != nil && (clientsChanged || tproxyChanged || firstACL)
+	snmpChanged := s.opts.Ops != nil && (settingChanged(req.PreviousState.Settings, req.State.Settings, "snmp_enabled") || settingChanged(req.PreviousState.Settings, req.State.Settings, "snmp_community"))
+	kernelStarted := false
+
 	rollback := func() {
 		for _, p := range prodKeys {
 			sn := snapshots[p]
 			if sn.exists {
-				_ = s.env.WriteFileAtomic(p, sn.data, 0644)
+				_ = s.env.WriteFileAtomic(p, sn.data, prodMode(req.Paths, p))
 			} else {
 				_ = s.env.Remove(p)
 			}
 		}
 		_, _ = s.activate(ctx, activation)
+		if kernelStarted {
+			s.rollbackKernel(ctx, req, nftNeeded, tproxyChanged, snmpChanged)
+		}
 		res.RolledBack = true
 	}
 
@@ -249,7 +279,7 @@ func (s *Service) Apply(ctx context.Context, req Request, emit func(Step)) (Resu
 	var writeErr error
 	writeStart := time.Now()
 	for _, p := range prodKeys {
-		if err := s.env.WriteFileAtomic(p, prodFiles[p], 0644); err != nil {
+		if err := s.env.WriteFileAtomic(p, prodFiles[p], prodMode(req.Paths, p)); err != nil {
 			writeErr = err
 			break
 		}
@@ -271,6 +301,56 @@ func (s *Service) Apply(ctx context.Context, req Request, emit func(Step)) (Resu
 		return res, coded("activation_failed", "aktivasi Unbound gagal: "+err.Error())
 	}
 	emitStep("activate", "ok", activation.Kind, start, nil)
+
+	// Privileged kernel/service state follows the Unbound config activation:
+	// nftables ACL/TProxy rules, policy-routing table 100 and SNMP. Every
+	// operation is verified by the helper before it reports success and any
+	// failure triggers the normal file + kernel rollback path.
+	if s.opts.Ops != nil && (nftNeeded || tproxyChanged || snmpChanged) {
+		kernelStarted = true
+		if nftNeeded {
+			start = time.Now()
+			confirmed := req.State.Settings["lockout_confirmed_ip"] != "" && req.State.Settings["lockout_confirmed_ip"] == req.OperatorIP
+			// An untouched list cannot be a mistaken edit, so there is nothing to confirm.
+			if err := s.applyNft(ctx, req.OperatorIP, confirmed || firstACL && !clientsChanged); err != nil {
+				emitStep("nft", "error", "", start, err)
+				rollback()
+				res.Health = "failed"
+				return res, err
+			}
+			emitStep("nft", "ok", "kernel trustng_dns terverifikasi", start, nil)
+		}
+		if tproxyChanged {
+			var steps []Step
+			var err error
+			if tproxyEnabled {
+				steps, err = s.enableTProxy(ctx)
+			} else {
+				steps, err = s.disableTProxy(ctx)
+			}
+			for _, st := range steps {
+				if emit != nil {
+					emit(st)
+				}
+			}
+			if err != nil {
+				rollback()
+				res.Health = "failed"
+				return res, err
+			}
+		}
+		if snmpChanged {
+			start = time.Now()
+			detail, err := s.applySNMP(ctx, boolSetting(req.State.Settings, "snmp_enabled"))
+			if err != nil {
+				emitStep("snmp", "error", "", start, err)
+				rollback()
+				res.Health = "failed"
+				return res, err
+			}
+			emitStep("snmp", "ok", detail, start, nil)
+		}
+	}
 
 	// supervision health check after activation
 	if s.opts.Supervisor != nil {
@@ -306,7 +386,15 @@ func (s *Service) Apply(ctx context.Context, req Request, emit func(Step)) (Resu
 	return res, nil
 }
 
-func (s *Service) guard(paths render.Paths, prev, next configstate.State) error {
+// prodMode keeps the SNMP community away from other local users.
+func prodMode(paths render.Paths, path string) os.FileMode {
+	if path == paths.SNMPConf() {
+		return 0600
+	}
+	return 0644
+}
+
+func (s *Service) guard(ctx context.Context, paths render.Paths) error {
 	b, err := s.env.ReadFile(paths.UnboundConf())
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -315,17 +403,45 @@ func (s *Service) guard(paths render.Paths, prev, next configstate.State) error 
 		return err
 	}
 	if len(strings.TrimSpace(string(b))) > 0 && !strings.HasPrefix(string(b), render.Header) && !s.opts.AllowTakeover {
+		if s.opts.Takeover != nil {
+			if ok, err := s.opts.Takeover(ctx, b); err != nil || ok {
+				return err
+			}
+		}
 		return coded("unmanaged_config_present", "konfigurasi lama terdeteksi; impor diperlukan")
 	}
 	return nil
 }
 
+// activate loads the new files and confirms Unbound survived them: systemd reports a
+// Type=simple start as successful even when the daemon exits a moment later.
 func (s *Service) activate(ctx context.Context, activation render.Activation) (string, error) {
+	out, err := s.load(ctx, activation)
+	if err != nil || activation.Kind == "none" {
+		return out, err
+	}
+	_, _ = s.env.Run(ctx, "/usr/bin/sleep", "1") // shorter than the unit's RestartSec=2, so a crash is still visible
+	if _, err := s.env.Run(ctx, s.opts.SystemctlBin, "is-active", "--quiet", "unbound"); err != nil {
+		return out, errors.New("Unbound berhenti setelah konfigurasi dimuat; lihat journalctl -u unbound")
+	}
+	return out, nil
+}
+
+func (s *Service) load(ctx context.Context, activation render.Activation) (string, error) {
 	if activation.Kind == "restart" {
 		return s.env.Run(ctx, s.opts.SystemctlBin, "restart", "unbound")
 	}
 	if activation.Kind == "reload" {
-		return s.env.Run(ctx, s.opts.ControlBin, "reload")
+		// First apply on a fresh server: nothing is running yet, so start it instead.
+		if _, err := s.env.Run(ctx, s.opts.SystemctlBin, "is-active", "--quiet", "unbound"); err != nil {
+			return s.env.Run(ctx, s.opts.SystemctlBin, "restart", "unbound")
+		}
+		out, err := s.env.Run(ctx, s.opts.ControlBin, "reload")
+		// A daemon still running the legacy config has no control socket where ours is.
+		if err != nil && strings.Contains(out, "error: connect") {
+			return s.env.Run(ctx, s.opts.SystemctlBin, "restart", "unbound")
+		}
+		return out, err
 	}
 	return "", nil
 }
@@ -417,4 +533,20 @@ func sortedKeys(m map[string][]byte) []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+// filesDiffer reports whether the rendered production files differ from disk.
+// A render or read error counts as different so the full pipeline reports it.
+func (s *Service) filesDiffer(req Request) bool {
+	files, err := render.Render(req.State, req.Paths)
+	if err != nil {
+		return true
+	}
+	for p, want := range files {
+		got, err := s.env.ReadFile(p)
+		if err != nil || !bytes.Equal(got, want) {
+			return true
+		}
+	}
+	return false
 }

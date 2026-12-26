@@ -73,7 +73,7 @@ func TestBlocklistUpdateJobSuccessLocalRebuildAndPersistence(t *testing.T) {
 	defer ts.Close()
 	e := newTestEnv(t, true, true)
 	e.srv.BlocklistFetcher = newSourceFetcher(ts)
-	e.mustLogin(t, "admin", "admin")
+	e.mustLogin(t, "admin", "dev-test-admin-password")
 
 	status, env := e.do(t, "POST", "/api/blocklist/sources", map[string]any{"url": ts.URL + "/list"}, revHeaders(0))
 	if status != 201 {
@@ -222,7 +222,7 @@ func TestBlocklistUpdateValidationFailurePreservesActiveAndMarksFailed(t *testin
 	defer ts.Close()
 	e := newTestEnv(t, true, true)
 	e.srv.BlocklistFetcher = newSourceFetcher(ts)
-	e.mustLogin(t, "admin", "admin")
+	e.mustLogin(t, "admin", "dev-test-admin-password")
 	activePath := filepath.Join(e.root, "etc/unbound/db/blacklist.db")
 	oldActive := writeAPICDB(t, activePath, "old.example")
 	cachePath := filepath.Join(e.root, "var/lib/dnsku/blocklist/source.norm")
@@ -289,7 +289,7 @@ func TestBlocklistUpdateSwapFailureRollsBackAndReports(t *testing.T) {
 	e := newTestEnv(t, true, true)
 	e.srv.BlocklistFetcher = newSourceFetcher(ts)
 	e.srv.BlocklistProbe = func(ctx context.Context) error { return errors.New("probe simulated failure") }
-	e.mustLogin(t, "admin", "admin")
+	e.mustLogin(t, "admin", "dev-test-admin-password")
 	activePath := filepath.Join(e.root, "etc/unbound/db/blacklist.db")
 	oldActive := writeAPICDB(t, activePath, "old.example", "older.example")
 	cachePath := filepath.Join(e.root, "var/lib/dnsku/blocklist/source.norm")

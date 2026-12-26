@@ -1,0 +1,25 @@
+[Unit]
+Description=YasuraDNS Control Plane metrics sampler (one sample)
+Documentation=file:///usr/local/share/doc/dnsku/runbook.md
+After=dnsku-helper.service
+Wants=dnsku-helper.service
+
+[Service]
+Type=oneshot
+User=dnsku
+Group=unbound
+# At boot the timer can fire just before the helper has opened its socket.
+ExecStartPre=-/usr/bin/timeout 10 /bin/sh -c 'until test -S /run/dnsku/helper.sock; do sleep 0.5; done'
+ExecStart=/usr/local/sbin/dnsku sampler
+TimeoutStartSec=45
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/dnsku
+Environment=DNSKU_DB=/var/lib/dnsku/dnsku.db
+Environment=DNSKU_HELPER_SOCKET=/run/dnsku/helper.sock
+Environment=DNSKU_HELPER_TOKEN=/run/dnsku/helper.token
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true

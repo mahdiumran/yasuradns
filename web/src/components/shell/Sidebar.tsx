@@ -1,7 +1,11 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { ChevronLeft, ChevronRight, PanelLeftClose, ShieldCheck, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, PanelLeftClose, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import favicon from "../../assets/favicon.png";
+import logo from "../../assets/logo.png";
 import { navGroups } from "./nav";
+import { useAuth } from "../../lib/auth";
+import { useImportStatus } from "../../lib/queries";
 
 export function Sidebar({
   mobileOpen,
@@ -11,6 +15,8 @@ export function Sidebar({
   onCloseMobile: () => void;
 }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const { user } = useAuth();
+  const importStatus = useImportStatus(user?.role === "superuser");
   const [collapsed, setCollapsed] = useState(() => {
     try {
       return localStorage.getItem("dnsku.sidebar") === "collapsed";
@@ -39,12 +45,11 @@ export function Sidebar({
         aria-label="Navigasi utama"
       >
         <div className="sidebar-brand">
-          <span className="brand-mark" aria-hidden="true">
-            <ShieldCheck size={20} />
-          </span>
-          {!collapsed && (
+          {collapsed ? (
+            <img className="brand-mark" src={favicon} alt="YasuraDNS" />
+          ) : (
             <div className="brand-text">
-              <strong>TRUST-NG</strong>
+              <img className="brand-logo" src={logo} alt="YasuraDNS" />
               <span>Control Plane</span>
             </div>
           )}
@@ -62,7 +67,7 @@ export function Sidebar({
             <div className="nav-group" key={group.label}>
               {!collapsed && <div className="nav-group-label">{group.label}</div>}
               <div className="nav-group-items">
-                {group.items.map((item) => {
+                {group.items.filter((item) => (!["Pengguna", "Keamanan", "Audit"].includes(item.label) || user?.role === "superuser") && (item.label !== "Impor" || importStatus.data?.visible)).map((item) => {
                   const Icon = item.icon;
                   const active = item.to === "/" ? pathname === "/" : Boolean(item.to && pathname.startsWith(item.to));
                   if (item.disabled || !item.to) {

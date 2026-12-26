@@ -125,3 +125,30 @@ func TestFinishIsIdempotent(t *testing.T) {
 		t.Fatalf("overwritten: %+v", got)
 	}
 }
+
+func TestFailInterruptedClearsOrphans(t *testing.T) {
+	m := testManager(t)
+	ctx := context.Background()
+	run, _ := m.Create(ctx, "blocklist.update", 1, nil)
+	_ = m.Start(ctx, run.ID)
+	done, _ := m.Create(ctx, "apply", 1, nil)
+	_ = m.Finish(ctx, done.ID, "succeeded", nil, "")
+	if _, err := m.DB.ExecContext(ctx, `INSERT INTO blocklist_runs(started_at, status, job_id) VALUES('x','running',?)`, run.ID); err != nil {
+		t.Fatal(err)
+	}
+	n, err := m.FailInterrupted(ctx)
+	if err != nil || n != 1 {
+		t.Fatalf("n=%d err=%v", n, err)
+	}
+	if active, _ := m.Active(ctx, "blocklist.update"); active {
+		t.Fatal("orphan still blocks new blocklist jobs")
+	}
+	if j, _ := m.Get(ctx, done.ID); j.Status != "succeeded" {
+		t.Fatalf("finished job changed: %+v", j)
+	}
+	var st string
+	_ = m.DB.QueryRowContext(ctx, `SELECT status FROM blocklist_runs`).Scan(&st)
+	if st != "failed" {
+		t.Fatalf("run status %q", st)
+	}
+}

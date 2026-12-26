@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Build and verify the pinned TRUST-NG Unbound engine from source.
+# Build and verify the pinned YasuraDNS Unbound engine from source.
 # Usage: build-unbound.sh [--work DIR] [--out DIR] [--install]
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENV_FILE="${SCRIPT_DIR}/engine/unbound-version.env"
-WORK_DIR="/tmp/opencode/unbound-build"
+WORK_DIR="/tmp/dnsku-unbound-build"
 OUT_DIR=""
 DO_INSTALL=0
 
@@ -97,7 +97,7 @@ tar -xzf "${TARBALL}" -C "${srcroot}"
 SRC_DIR="${srcroot}/unbound-${UNBOUND_VERSION}"
 [ -d "${SRC_DIR}" ] || die "direktori sumber hasil ekstrak tidak ditemukan"
 
-log "menerapkan patch TRUST-NG"
+log "menerapkan patch YasuraDNS"
 (
   cd "${SRC_DIR}"
   patch -p1 --batch --forward < "${FILTERDB_PATCH_PATH}"

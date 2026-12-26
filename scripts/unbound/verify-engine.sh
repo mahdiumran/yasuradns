@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Verify a candidate patched Unbound binary set (TRUST-NG engine).
+# Verify a candidate patched Unbound binary set (YasuraDNS engine).
 # Usage: verify-engine.sh <prefix>
 # Prints "ok ..." on success, "error ..." on failure; exits non-zero on failure.
 set -euo pipefail

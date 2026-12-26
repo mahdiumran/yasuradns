@@ -8,7 +8,8 @@ import (
 	"strings"
 )
 
-const Version = "2.0.0"
+// Version is overridden by release builds (-ldflags).
+var Version = "2.0.0"
 
 type Config struct {
 	Listen       string

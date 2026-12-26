@@ -52,7 +52,8 @@ func writeExisting(t *testing.T, path, content string) {
 
 func TestApplyHappyReload(t *testing.T) {
 	env := &SimulatedEnv{}
-	svc, paths, _ := newTestService(t, env, Options{})
+	staging := t.TempDir()
+	svc, paths, _ := newTestService(t, env, Options{StagingDir: staging})
 	writeExisting(t, paths.UnboundConf(), render.Header+"server:\n")
 	var steps []Step
 	res, err := svc.Apply(context.Background(), Request{
@@ -66,6 +67,10 @@ func TestApplyHappyReload(t *testing.T) {
 	}
 	if res.Activation != "reload" || res.Health != "skipped" || res.RolledBack {
 		t.Fatalf("%+v", res)
+	}
+	// unbound-checkconf refuses a staged logfile: whose directory is missing.
+	if m, _ := filepath.Glob(filepath.Join(staging, "rev-*/var/log")); len(m) != 1 {
+		t.Fatal("no staged log directory")
 	}
 	if len(steps) < 5 {
 		t.Fatalf("steps=%+v", steps)
@@ -82,7 +87,79 @@ func TestApplyHappyReload(t *testing.T) {
 	}
 }
 
+func TestApplyStartsUnboundWhenNotRunning(t *testing.T) {
+	for _, crashes := range []bool{false, true} {
+		started := false
+		env := &SimulatedEnv{FailRun: func(name string, args ...string) error {
+			if len(args) == 0 {
+				return nil
+			}
+			switch args[0] {
+			case "restart":
+				started = true
+			case "reload":
+				return errors.New("not running")
+			case "is-active":
+				if !started || crashes {
+					return errors.New("inactive")
+				}
+			}
+			return nil
+		}}
+		svc, paths, _ := newTestService(t, env, Options{})
+		st := configstate.Defaults()
+		res, err := svc.Apply(context.Background(), Request{State: st, PreviousState: st, Paths: paths}, nil)
+		if !env.Ran("systemctl", "restart", "unbound") {
+			t.Fatalf("commands=%v", env.Commands)
+		}
+		if (err != nil) != crashes || res.RolledBack != crashes {
+			t.Fatalf("crashes=%v res=%+v err=%v", crashes, res, err)
+		}
+	}
+}
+
+// noSocketEnv is a running Unbound without our control socket (legacy config).
+type noSocketEnv struct{ *SimulatedEnv }
+
+func (e noSocketEnv) Run(ctx context.Context, name string, args ...string) (string, error) {
+	out, err := e.SimulatedEnv.Run(ctx, name, args...)
+	if strings.HasSuffix(name, "unbound-control") {
+		return "[1] unbound-control[2:0] error: connect: No such file or directory for /run/unbound.ctl", errors.New("exit status 1")
+	}
+	return out, err
+}
+
+func TestReloadWithoutControlSocketRestarts(t *testing.T) {
+	env := &SimulatedEnv{}
+	_, paths, _ := newTestService(t, env, Options{})
+	svc := New(noSocketEnv{env}, Options{StagingDir: t.TempDir(), AllowTakeover: true})
+	res, err := svc.Apply(context.Background(), Request{Revision: 2, State: applyState("10.10.10.10"), PreviousState: applyState(), Paths: paths}, nil)
+	if err != nil || res.RolledBack || !env.Ran("systemctl", "restart", "unbound") {
+		t.Fatal(res, err, env.Commands)
+	}
+}
+
 func TestApplyNoOpDoesNotReload(t *testing.T) {
+	env := &SimulatedEnv{}
+	svc, paths, _ := newTestService(t, env, Options{})
+	files, err := render.Render(applyState("1.1.1.1"), paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for p, b := range files {
+		writeExisting(t, p, string(b))
+	}
+	res, err := svc.Apply(context.Background(), Request{Revision: 3, State: applyState("1.1.1.1"), PreviousState: applyState("1.1.1.1"), Paths: paths}, func(Step) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Activation != "none" || len(env.Commands) != 0 || len(env.Writes) != 0 {
+		t.Fatalf("res=%+v cmds=%v writes=%v", res, env.Commands, env.Writes)
+	}
+}
+
+// Same settings but an old template on disk (upgrade): apply must write and reload.
+func TestApplyTemplateChangeReloads(t *testing.T) {
 	env := &SimulatedEnv{}
 	svc, paths, _ := newTestService(t, env, Options{})
 	writeExisting(t, paths.UnboundConf(), render.Header+"server:\n")
@@ -90,8 +167,9 @@ func TestApplyNoOpDoesNotReload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Activation != "none" || len(env.Commands) != 0 || len(env.Writes) != 0 {
-		t.Fatalf("res=%+v cmds=%v writes=%v", res, env.Commands, env.Writes)
+	b, _ := os.ReadFile(paths.UnboundConf())
+	if res.Activation != "reload" || !strings.Contains(string(b), "remote-control:") {
+		t.Fatalf("res=%+v conf=%s", res, b)
 	}
 }
 
@@ -171,12 +249,12 @@ func TestApplySkipsBlockedProbeWhenUnconfigured(t *testing.T) {
 	svc, paths, _ := newTestService(t, env, Options{})
 	writeExisting(t, paths.UnboundConf(), render.Header+"old\n")
 	res, err := svc.Apply(context.Background(), Request{Revision: 2, State: applyState(), PreviousState: applyState(), Paths: paths}, func(Step) {})
-	// state with no entities and same settings is no-op except headers? settings equal => none
+	// The stale file on disk forces a reload; with no blocked probe configured it must still succeed.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Activation == "reload" {
-		t.Fatal("expected no-op")
+	if res.Activation != "reload" || res.Health == "failed" {
+		t.Fatalf("res=%+v", res)
 	}
 }
 

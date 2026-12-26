@@ -10,6 +10,7 @@ type Entry struct {
 	ID       int64     `json:"id"`
 	TS       time.Time `json:"ts"`
 	ActorID  int64     `json:"actor_id"`
+	Actor    string    `json:"actor,omitempty"`
 	IP       string    `json:"ip"`
 	Action   string    `json:"action"`
 	Entity   string    `json:"entity,omitempty"`
@@ -21,7 +22,12 @@ type Entry struct {
 	Result   string    `json:"result,omitempty"`
 }
 
-func Write(ctx context.Context, db *sql.DB, e Entry) error {
+// Execer is *sql.DB or *sql.Tx.
+type Execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+func Write(ctx context.Context, db Execer, e Entry) error {
 	if e.TS.IsZero() {
 		e.TS = time.Now().UTC()
 	}
@@ -35,8 +41,9 @@ func List(ctx context.Context, db *sql.DB, limit int) ([]Entry, error) {
 	if limit <= 0 || limit > 1000 {
 		limit = 100
 	}
-	rows, err := db.QueryContext(ctx, `SELECT id, ts, actor_id, ip, action, entity, entity_id, summary, before_json, after_json, job_id, result
-		FROM audit ORDER BY id DESC LIMIT ?`, limit)
+	rows, err := db.QueryContext(ctx, `SELECT a.id, a.ts, a.actor_id, COALESCE(u.username, ''), a.ip, a.action, a.entity, a.entity_id, a.summary,
+		a.before_json, a.after_json, a.job_id, a.result
+		FROM audit a LEFT JOIN users u ON u.id = a.actor_id ORDER BY a.id DESC LIMIT ?`, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -45,7 +52,7 @@ func List(ctx context.Context, db *sql.DB, limit int) ([]Entry, error) {
 	for rows.Next() {
 		var e Entry
 		var ts string
-		if err := rows.Scan(&e.ID, &ts, &e.ActorID, &e.IP, &e.Action, &e.Entity, &e.EntityID, &e.Summary, &e.Before, &e.After, &e.JobID, &e.Result); err != nil {
+		if err := rows.Scan(&e.ID, &ts, &e.ActorID, &e.Actor, &e.IP, &e.Action, &e.Entity, &e.EntityID, &e.Summary, &e.Before, &e.After, &e.JobID, &e.Result); err != nil {
 			return nil, err
 		}
 		e.TS, _ = time.Parse(time.RFC3339Nano, ts)

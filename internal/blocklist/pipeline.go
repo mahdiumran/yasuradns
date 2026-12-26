@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -241,7 +242,7 @@ func Run(ctx context.Context, opts RunOptions, emit func(string)) (summary RunSu
 
 	sources := enabledSources(opts.Sources)
 	summary.SourceCount = len(sources)
-	upstreamSet := map[string]bool{}
+	var upstream []string
 	rejected := []string{}
 
 	if opts.Fetch {
@@ -267,9 +268,7 @@ func Run(ctx context.Context, opts RunOptions, emit func(string)) (summary RunSu
 				return summary, runErr("normalize_failed", fmt.Sprintf("gagal normalisasi sumber %s", src.URL), nerr)
 			}
 			rejected = append(rejected, rejectedStrings(src.URL, rej)...)
-			for _, d := range domains {
-				upstreamSet[d] = true
-			}
+			upstream = append(upstream, domains...)
 		}
 	} else {
 		if opts.SourceCachePath == "" {
@@ -286,21 +285,17 @@ func Run(ctx context.Context, opts RunOptions, emit func(string)) (summary RunSu
 		}
 		rejected = append(rejected, rejectedStrings("[cache]", rej)...)
 		emit(fmt.Sprintf("[normalize] cache: %d domain", len(domains)))
-		for _, d := range domains {
-			upstreamSet[d] = true
-		}
+		upstream = append(upstream, domains...)
 	}
 
-	upstream := make([]string, 0, len(upstreamSet))
-	for d := range upstreamSet {
-		upstream = append(upstream, d)
-	}
+	// Sort+compact instead of sets: 10M-domain lists must fit in a few hundred MB.
 	sort.Strings(upstream)
-
-	mergedSet := make(map[string]bool, len(upstreamSet)+len(opts.LocalBlacklist))
-	for _, d := range upstream {
-		mergedSet[d] = true
+	upstream = slices.Compact(upstream)
+	if upstream == nil {
+		upstream = []string{}
 	}
+
+	merged := slices.Clone(upstream)
 	localCount := 0
 	for _, e := range opts.LocalBlacklist {
 		host := protection.HostForEntry(e)
@@ -309,13 +304,12 @@ func Run(ctx context.Context, opts RunOptions, emit func(string)) (summary RunSu
 			continue
 		}
 		localCount++
-		mergedSet[host] = true
+		merged = append(merged, host)
 	}
-	merged := make([]string, 0, len(mergedSet))
-	for d := range mergedSet {
-		merged = append(merged, d)
+	if localCount > 0 {
+		sort.Strings(merged)
+		merged = slices.Compact(merged)
 	}
-	sort.Strings(merged)
 	summary.DomainCount = len(merged)
 	summary.Rejected = rejected
 	emit(fmt.Sprintf("[merge] %d domain (%d upstream, %d lokal)", len(merged), len(upstream), localCount))
@@ -343,13 +337,12 @@ func Run(ctx context.Context, opts RunOptions, emit func(string)) (summary RunSu
 	stagedCDB := filepath.Join(opts.StagingDir, "blacklist.db.new")
 	stagedTrust := filepath.Join(opts.StagingDir, "trust.txt")
 	stagedCount := filepath.Join(opts.StagingDir, "trust.count")
-	activated := false
+	// Staging copies are never reused: once active (or failed) they only hold
+	// ~800 MB of disk, so they go either way.
 	defer func() {
-		if !activated {
-			_ = os.Remove(stagedCDB)
-			_ = os.Remove(stagedTrust)
-			_ = os.Remove(stagedCount)
-		}
+		_ = os.Remove(stagedCDB)
+		_ = os.Remove(stagedTrust)
+		_ = os.Remove(stagedCount)
 	}()
 
 	emit(fmt.Sprintf("[build] CDB %d domain", len(merged)))
@@ -406,7 +399,6 @@ func Run(ctx context.Context, opts RunOptions, emit func(string)) (summary RunSu
 		}
 	}
 
-	activated = true
 	summary.Health = "ok"
 	emit(fmt.Sprintf("[done] %d domain aktif", len(merged)))
 	return summary, nil

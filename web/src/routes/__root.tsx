@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, Outlet, useNavigate } from "@tanstack/react-router";
-import { BarChart3, Home, Search, Settings2 } from "lucide-react";
+import { BarChart3, Home, Search, Wrench } from "lucide-react";
 import { useAuth } from "../lib/auth";
 import { Spinner } from "../components/ui/spinner";
 import { ConfigActionsProvider } from "../components/config/ConfigActions";
@@ -12,21 +12,21 @@ import { Topbar } from "../components/shell/Topbar";
 function MobileBottomNav() {
   return (
     <nav className="mobile-bottom-nav" aria-label="Navigasi bawah">
-      <Link to="/" className="bottom-nav-item active">
+      <Link to="/" activeOptions={{ exact: true }} className="bottom-nav-item">
         <Home size={20} />
         <span>Dashboard</span>
       </Link>
-      <span className="bottom-nav-item disabled" aria-disabled="true" title="belum tersedia">
+      <Link to="/statistics" className="bottom-nav-item">
         <BarChart3 size={20} />
         <span>Statistik</span>
-      </span>
-      <span className="bottom-nav-item disabled" aria-disabled="true" title="belum tersedia">
+      </Link>
+      <Link to="/inspector" className="bottom-nav-item">
         <Search size={20} />
         <span>Inspector</span>
-      </span>
-      <Link to="/account" className="bottom-nav-item">
-        <Settings2 size={20} />
-        <span>Sistem</span>
+      </Link>
+      <Link to="/maintenance" className="bottom-nav-item">
+        <Wrench size={20} />
+        <span>Maintenance</span>
       </Link>
     </nav>
   );

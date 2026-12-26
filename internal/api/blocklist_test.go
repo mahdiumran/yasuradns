@@ -40,7 +40,7 @@ func TestBlocklistSourceCRUDRevisionValidationAudit(t *testing.T) {
 	defer ts.Close()
 	e := newTestEnv(t, true, true)
 	e.srv.BlocklistFetcher = newSourceFetcher(ts)
-	e.mustLogin(t, "admin", "admin")
+	e.mustLogin(t, "admin", "dev-test-admin-password")
 
 	status, env := e.do(t, "GET", "/api/blocklist/sources", nil, nil)
 	if status != 200 {
@@ -185,7 +185,7 @@ func TestBlocklistSourceTestReportsResultWithoutTouchingActiveState(t *testing.T
 	defer ts.Close()
 	e := newTestEnv(t, true, true)
 	e.srv.BlocklistFetcher = newSourceFetcher(ts)
-	e.mustLogin(t, "admin", "admin")
+	e.mustLogin(t, "admin", "dev-test-admin-password")
 
 	create := func(rawURL string, rev int64) int64 {
 		st, env := e.do(t, "POST", "/api/blocklist/sources", map[string]any{"url": rawURL}, revHeaders(rev))
@@ -299,7 +299,7 @@ func TestBlocklistSourceRoleAndTimeout(t *testing.T) {
 	f.Timeout = 60 * time.Millisecond
 	f.Retries = 0
 	e.srv.BlocklistFetcher = f
-	e.mustLogin(t, "admin", "admin")
+	e.mustLogin(t, "admin", "dev-test-admin-password")
 	st, env := e.do(t, "POST", "/api/blocklist/sources", map[string]any{"url": ts.URL + "/slow"}, revHeaders(0))
 	if st != 201 {
 		t.Fatalf("create status=%d env=%v", st, env)
@@ -324,7 +324,7 @@ func TestBlocklistSourceRoleAndTimeout(t *testing.T) {
 	}
 
 	// NOC/admin source test is bounded by fetch timeout despite slow source
-	e.mustLogin(t, "admin", "admin")
+	e.mustLogin(t, "admin", "dev-test-admin-password")
 	start := time.Now()
 	status, env := e.do(t, "POST", "/api/blocklist/sources/"+itoaTest(id)+"/test", nil, nil)
 	if status != 200 || env["data"].(map[string]any)["ok"] != false {

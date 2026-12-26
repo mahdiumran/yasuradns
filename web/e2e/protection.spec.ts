@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test("protection drafts and whitelist precedence in Trust lookup", async ({ page }) => {
   await page.goto("/login");
   await page.getByLabel("Nama pengguna").fill("admin");
-  await page.getByLabel("Kata sandi").fill("admin");
+  await page.getByLabel("Kata sandi").fill("dev-test-admin-password");
   await page.getByRole("button", { name: "Masuk" }).click();
 
   const domain = "e2e-protection.example.test";

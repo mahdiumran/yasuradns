@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 
 	"dnsku/internal/blocklist"
@@ -97,6 +98,10 @@ func (s *server) handleCDBValidate(ctx context.Context, conn net.Conn, req Reque
 		s.respond(conn, nil, &RemoteError{Code: "bad_request", Message: "path CDB wajib diisi"})
 		return
 	}
+	if err := s.pinPaths([][2]string{{in.Path, dnskuState}}); err != nil {
+		s.respond(conn, nil, err)
+		return
+	}
 	if err := blocklist.ValidateStaged(ctx, in.Path, in.MinCount, nil); err != nil {
 		s.respond(conn, nil, mapBlocklistError(err))
 		return
@@ -136,13 +141,17 @@ func (s *server) handleCDBSwap(ctx context.Context, conn net.Conn, req Request) 
 		return
 	}
 	if in.TargetPath == "" {
-		in.TargetPath = "/etc/unbound/db/blacklist.db"
+		in.TargetPath = s.deps.Paths.Join("/etc/unbound/db/blacklist.db")
 	}
 	if in.StagedCDB == "" {
 		s.respond(conn, nil, &RemoteError{Code: "bad_request", Message: "staged_cdb wajib diisi"})
 		return
 	}
-	if !s.applyMu.TryLock() {
+	if err := s.pinPaths([][2]string{{in.StagedCDB, dnskuState}, {in.TargetPath, cdbDir}, {in.PrevPath, cdbDir}}); err != nil {
+		s.respond(conn, nil, err)
+		return
+	}
+	if !s.lockApply() {
 		s.respond(conn, nil, &RemoteError{Code: "busy", Message: "operasi mutasi lain sedang berjalan"})
 		return
 	}
@@ -291,12 +300,16 @@ func (s *server) handleCDBRollback(ctx context.Context, conn net.Conn, req Reque
 		return
 	}
 	if in.TargetPath == "" {
-		in.TargetPath = "/etc/unbound/db/blacklist.db"
+		in.TargetPath = s.deps.Paths.Join("/etc/unbound/db/blacklist.db")
 	}
 	if in.PrevPath == "" {
 		in.PrevPath = in.TargetPath + ".prev"
 	}
-	if !s.applyMu.TryLock() {
+	if err := s.pinPaths([][2]string{{in.TargetPath, cdbDir}, {in.PrevPath, cdbDir}}); err != nil {
+		s.respond(conn, nil, err)
+		return
+	}
+	if !s.lockApply() {
 		s.respond(conn, nil, &RemoteError{Code: "busy", Message: "operasi mutasi lain sedang berjalan"})
 		return
 	}
@@ -329,7 +342,11 @@ func (s *server) handleBlocklistUpdate(ctx context.Context, conn net.Conn, req R
 		return
 	}
 	s.applyDefaultsToUpdateInput(&in)
-	if !s.applyMu.TryLock() {
+	if err := s.pinPaths([][2]string{{in.SourceCachePath, dnskuState}, {in.StagingDir, dnskuState}, {in.CDBTarget, cdbDir}, {in.CDBPrev, cdbDir}}); err != nil {
+		s.respond(conn, nil, err)
+		return
+	}
+	if !s.lockApply() {
 		s.respond(conn, nil, &RemoteError{Code: "busy", Message: "operasi mutasi lain sedang berjalan"})
 		return
 	}
@@ -383,13 +400,13 @@ func (s *server) handleBlocklistUpdate(ctx context.Context, conn net.Conn, req R
 
 func (s *server) applyDefaultsToUpdateInput(in *BlocklistUpdateInput) {
 	if in.SourceCachePath == "" {
-		in.SourceCachePath = "/var/lib/dnsku/blocklist/source.norm"
+		in.SourceCachePath = s.deps.Paths.Join("/var/lib/dnsku/blocklist/source.norm")
 	}
 	if in.StagingDir == "" {
-		in.StagingDir = "/var/lib/dnsku/staging/blocklist"
+		in.StagingDir = s.deps.Paths.Join("/var/lib/dnsku/staging/blocklist")
 	}
 	if in.CDBTarget == "" {
-		in.CDBTarget = "/etc/unbound/db/blacklist.db"
+		in.CDBTarget = s.deps.Paths.Join("/etc/unbound/db/blacklist.db")
 	}
 	if in.CDBPrev == "" {
 		in.CDBPrev = in.CDBTarget + ".prev"
@@ -425,4 +442,33 @@ func (s *server) recordBlocklistUpdateOutcome(ctx context.Context, in BlocklistU
 		`INSERT INTO audit(ts, actor_id, ip, action, entity, entity_id, summary, job_id, after_json, result) VALUES(?,?,?,?,?,?,?,?,?,?)`,
 		now, in.ActorID, "", "blocklist.update", "blacklist.db", in.CDBTarget,
 		"pembaruan blocklist", in.JobID, string(detail), resultString(runErr))
+}
+
+const (
+	cdbDir     = "/etc/unbound/db"
+	dnskuState = "/var/lib/dnsku"
+)
+
+// pinPaths keeps caller-supplied file paths inside the helper's own fixed
+// directories (under Paths.Root), so the web user cannot steer root writes
+// elsewhere. Empty paths are left to the op's defaults.
+func (s *server) pinPaths(want [][2]string) error {
+	for _, pb := range want {
+		p, base := pb[0], pb[1]
+		if p == "" {
+			continue
+		}
+		root := s.deps.Paths.Join(base)
+		if !filepath.IsAbs(p) || filepath.Clean(p) != p || !strings.HasPrefix(p, root+string(filepath.Separator)) {
+			return &RemoteError{Code: "bad_request", Message: fmt.Sprintf("path %q di luar %s", p, root)}
+		}
+		// The directories belong to unprivileged users, who can plant symlinks.
+		// shortcut: checked once, not held open; use os.Root if a swap race must be closed too.
+		for d := p; d != root; d = filepath.Dir(d) {
+			if fi, err := os.Lstat(d); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+				return &RemoteError{Code: "bad_request", Message: fmt.Sprintf("path %q melalui symlink", p)}
+			}
+		}
+	}
+	return nil
 }

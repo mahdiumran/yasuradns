@@ -36,9 +36,17 @@ const statusTone: Record<string, string> = {
 export function JobLogDialog({
   jobId,
   onClose,
+  title = "Log penerapan",
+  successMessage = "Konfigurasi berhasil diterapkan",
+  failureMessage = "Penerapan konfigurasi gagal",
+  keepOpen = false,
 }: {
   jobId: string | null;
   onClose: () => void;
+  title?: string;
+  successMessage?: string;
+  failureMessage?: string;
+  keepOpen?: boolean;
 }) {
   const [job, setJob] = useState<Job | null>(null);
   const [status, setStatus] = useState("queued");
@@ -81,10 +89,10 @@ export function JobLogDialog({
         void invalidateConfig(qc);
       }
       if (nextStatus === "succeeded") {
-        toast.success("Konfigurasi berhasil diterapkan");
-        closeTimer.current = window.setTimeout(() => onClose(), 2000);
+        toast.success(successMessage);
+        if (!keepOpen) closeTimer.current = window.setTimeout(() => onClose(), 2000);
       } else {
-        toast.error("Penerapan konfigurasi gagal");
+        toast.error(failureMessage);
       }
     };
 
@@ -156,7 +164,7 @@ export function JobLogDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      title="Log penerapan"
+      title={title}
       description={jobId ? `Job ${jobId}` : undefined}
       wide
       footer={

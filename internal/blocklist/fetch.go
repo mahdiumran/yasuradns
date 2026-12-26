@@ -263,7 +263,7 @@ func (f *Fetcher) fetchOnce(ctx context.Context, rawURL string, limit int64) (Fe
 	if err != nil {
 		return FetchResult{}, &fetchAttemptError{retryable: false, err: fmt.Errorf("gagal membuat permintaan: %w", err)}
 	}
-	req.Header.Set("User-Agent", "TRUST-NG-Control-Plane/2.0")
+	req.Header.Set("User-Agent", "YasuraDNS-Control-Plane/2.0")
 	req.Header.Set("Accept", "text/plain, application/octet-stream;q=0.9, */*;q=0.1")
 	resp, err := base.Do(req)
 	if err != nil {

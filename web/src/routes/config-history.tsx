@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowLeft, History, RotateCcw, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { api, ApiError } from "../lib/api";
+import { useAuth } from "../lib/auth";
 import { useVersions } from "../lib/queries";
 import { formatDateTime, type VersionRow } from "../lib/types";
 import { useConfigActions } from "../components/config/ConfigActions";
@@ -14,6 +15,7 @@ import { Spinner } from "../components/ui/spinner";
 import { Table } from "../components/ui/table";
 
 export function ConfigHistoryPage() {
+  const canRollback = useAuth().user?.role === "superuser";
   const { data, isLoading, isError, error } = useVersions();
   const actions = useConfigActions();
   const [selected, setSelected] = useState<VersionRow | null>(null);
@@ -117,9 +119,13 @@ export function ConfigHistoryPage() {
                         <Badge tone={v.status === "applied" ? "success" : "neutral"}>{v.status || "applied"}</Badge>
                       </td>
                       <td>
-                        <Button size="sm" onClick={() => setSelected(v)}>
-                          <RotateCcw size={14} aria-hidden="true" /> Terapkan ulang
-                        </Button>
+                        {canRollback ? (
+                          <Button size="sm" onClick={() => setSelected(v)}>
+                            <RotateCcw size={14} aria-hidden="true" /> Terapkan ulang
+                          </Button>
+                        ) : (
+                          <span className="hint">Khusus superuser</span>
+                        )}
                       </td>
                     </tr>
                   ))}

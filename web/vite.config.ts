@@ -14,5 +14,7 @@ export default defineConfig({
     outDir: "../internal/webui/dist",
     emptyOutDir: true,
     sourcemap: false,
+    // CSP is font-src/img-src 'self': never inline assets as data: URLs.
+    assetsInlineLimit: 0,
   },
 });

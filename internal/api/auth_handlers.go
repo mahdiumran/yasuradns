@@ -63,6 +63,8 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteProblem(w, http.StatusBadRequest, "bad_request", "permintaan tidak valid")
 		return
 	}
+	s.loginMu.Lock()
+	defer s.loginMu.Unlock()
 	ip := clientIP(r)
 	locked, err := s.Guard.Locked(r.Context(), ip)
 	if err != nil {
@@ -86,6 +88,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	err = s.DB.QueryRowContext(r.Context(), `SELECT id, password_hash, role, disabled FROM users WHERE username=?`, username).
 		Scan(&id, &hash, &role, &disabled)
 	if errors.Is(err, sql.ErrNoRows) || disabled != 0 {
+		_, _ = auth.Hash(body.Password) // same cost as a real check, so timing does not reveal usernames
 		_ = s.Guard.RecordUsername(r.Context(), ip, username, false)
 		httpx.WriteProblem(w, http.StatusUnauthorized, "invalid_credentials", invalidCreds)
 		return
@@ -107,6 +110,17 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 			_, _ = s.DB.ExecContext(r.Context(), `UPDATE users SET password_hash=?, updated_at=? WHERE id=?`,
 				newHash, s.now().UTC().Format(time.RFC3339Nano), id)
 		}
+	}
+	var totpOn int
+	if err := s.DB.QueryRowContext(r.Context(), `SELECT totp_enabled FROM users WHERE id=?`, id).Scan(&totpOn); err != nil {
+		// Fail closed: never issue a session when the 2FA flag is unknown.
+		httpx.WriteProblem(w, http.StatusInternalServerError, "internal_error", "gagal memuat pengguna")
+		return
+	}
+	if totpOn != 0 {
+		// No session until the second factor succeeds.
+		s.startMFAChallenge(w, r, id)
+		return
 	}
 	sess, err := s.Sessions.Create(r.Context(), id, ip, r.UserAgent())
 	if err != nil {
@@ -156,8 +170,17 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request, se
 		httpx.WriteProblem(w, http.StatusBadRequest, "bad_request", "permintaan tidak valid")
 		return
 	}
-	if len(body.NewPassword) < 8 {
-		httpx.WriteProblem(w, http.StatusUnprocessableEntity, "validation_error", "kata sandi baru minimal 8 karakter")
+	if len(body.NewPassword) < 12 || len(body.NewPassword) > 1024 {
+		httpx.WriteProblem(w, http.StatusUnprocessableEntity, "validation_error", "kata sandi baru 12–1024 karakter")
+		return
+	}
+	// A stolen session must not get unlimited guesses at the current password.
+	ip := clientIP(r)
+	if locked, err := s.Guard.Locked(r.Context(), ip); err != nil {
+		httpx.WriteProblem(w, http.StatusInternalServerError, "internal_error", "gagal memeriksa batas percobaan")
+		return
+	} else if locked {
+		httpx.WriteProblem(w, http.StatusTooManyRequests, "rate_limited", "terlalu banyak percobaan; coba lagi nanti")
 		return
 	}
 	var hash string
@@ -167,6 +190,7 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request, se
 	}
 	ok, _ := auth.Verify(hash, body.CurrentPassword)
 	if !ok {
+		_ = s.Guard.RecordUsername(r.Context(), ip, sess.Username, false)
 		httpx.WriteProblem(w, http.StatusUnprocessableEntity, "invalid_current_password", "kata sandi saat ini salah")
 		return
 	}

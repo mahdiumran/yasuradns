@@ -21,7 +21,7 @@ export default defineConfig({
   },
   webServer: {
     command:
-      "root=$(mktemp -d /tmp/dnsku-e2e.XXXXXX) && trap 'rm -rf \"$root\"' EXIT && cd .. && make build && ./bin/dnsku serve --dev --root \"$root\" --listen 127.0.0.1:18090",
+      "root=$(mktemp -d /tmp/dnsku-e2e.XXXXXX) && trap 'rm -rf \"$root\"' EXIT && cd .. && make build && DNSKU_DEV_ADMIN_PASSWORD=dev-test-admin-password ./bin/dnsku serve --dev --root \"$root\" --listen 127.0.0.1:18090",
     url: "http://127.0.0.1:18090/login",
     reuseExistingServer: false,
     timeout: 120_000,

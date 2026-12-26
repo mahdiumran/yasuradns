@@ -120,7 +120,7 @@ git add patches/bloomfilter.patch internal/engine && git commit -m "feat: port b
 
 - [ ] **Step 2: Run to fail.**
 
-- [ ] **Step 3: Implement** `build-unbound.sh` with a temp workdir default under `/tmp/opencode/unbound-build` if provided, deterministic flags, and a `--install` path that only installs after:
+- [ ] **Step 3: Implement** `build-unbound.sh` with a temp workdir default under `/tmp/unbound-build` if provided, deterministic flags, and a `--install` path that only installs after:
   - `unbound-checkconf` accepts a config containing `filter-database:` and all four `bloomfilter-*` lines,
   - `strings`/behaviour check confirms support (test with real source, not vendor binary),
   - previous binaries are copied to `/usr/local/lib/dnsku/unbound.prev/` or equivalent before replacement.

@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -45,6 +47,7 @@ func (s *server) verifyUnboundHealth(ctx context.Context) error {
 	if s.deps.Engine == nil {
 		return nil
 	}
+	_, _ = s.deps.Env.Run(ctx, "/usr/bin/sleep", "1") // an immediate crash still looks active right after systemctl returns
 	sup, err := s.deps.Engine.CheckSupervision(ctx)
 	if err != nil {
 		return fmt.Errorf("cek kesehatan Unbound gagal: %w", err)
@@ -147,7 +150,16 @@ func (s *server) handleEngineUpdate(ctx context.Context, conn net.Conn, req Requ
 		s.respond(conn, nil, &RemoteError{Code: "unavailable", Message: "engine updater not configured"})
 		return
 	}
-	if !s.applyMu.TryLock() {
+	// The candidates run as root, so the web user must not be able to supply them.
+	for _, p := range []string{"", "unbound", "unbound-checkconf", "unbound-control", "bin", "sbin",
+		"bin/unbound", "bin/unbound-checkconf", "bin/unbound-control",
+		"sbin/unbound", "sbin/unbound-checkconf", "sbin/unbound-control"} {
+		if err := rootOwned(filepath.Join(in.CandidateDir, p)); err != nil && (p == "" || !errors.Is(err, fs.ErrNotExist)) {
+			s.respond(conn, nil, &RemoteError{Code: "invalid_candidate", Message: err.Error()})
+			return
+		}
+	}
+	if !s.lockApply() {
 		s.respond(conn, nil, &RemoteError{Code: "busy", Message: "another mutating operation is in progress"})
 		return
 	}

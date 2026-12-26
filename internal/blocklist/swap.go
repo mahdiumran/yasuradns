@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"dnsku/internal/cdb"
@@ -155,8 +156,14 @@ func resolveOwner(spec string) (int, int, error) {
 	return uid, gid, nil
 }
 
+// openPlain never follows a final symlink: the CDB directory belongs to the
+// unbound user, and root would otherwise copy any file it points at.
+func openPlain(path string) (*os.File, error) {
+	return os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+}
+
 func writeTempCopy(src, dir string, uid, gid int, mode os.FileMode) (string, string, error) {
-	in, err := os.Open(src)
+	in, err := openPlain(src)
 	if err != nil {
 		return "", "", err
 	}
@@ -225,7 +232,7 @@ func fsyncDir(dir string) error {
 }
 
 func fileSHA(path string) (string, error) {
-	f, err := os.Open(path)
+	f, err := openPlain(path)
 	if err != nil {
 		return "", err
 	}

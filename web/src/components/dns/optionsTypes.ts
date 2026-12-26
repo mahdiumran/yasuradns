@@ -1,0 +1,3 @@
+export interface OptionsResponse { options: Record<string,string>; draft_revision: number; snmp_community_masked: string; snmp_community_set: boolean; engine: {supported:boolean;version:string;details:string[];bloomfilter:boolean;filter_database:boolean}; safesearch_supported:boolean; bloomfilter_supported:boolean; bloomfilter?: {memory_warning?:string;memory_estimate_bytes?:number}; }
+export interface BloomZonesResponse { zones: {id:number;zone:string;note?:string}[]; draft_revision:number; }
+export interface TProxyStatus { draft_enabled:boolean; applied_enabled:boolean; drift:boolean; ok:boolean; available:boolean; details?:string[]; }

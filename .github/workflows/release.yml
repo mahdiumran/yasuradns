@@ -1,0 +1,47 @@
+name: Release
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Web
+        working-directory: web
+        run: |
+          npm ci
+          npm test
+          npm run build
+      - name: Go tests
+        # The blocklist tests chown to unbound:unbound, as the root helper does.
+        run: |
+          sudo useradd --system --user-group unbound
+          sudo env "PATH=$PATH" make vet test GO="$(command -v go)"
+          sudo chown -R "$USER" .
+      - name: Build
+        run: >-
+          make build GO=go
+          LDFLAGS="-X dnsku/internal/config.Version=${GITHUB_REF_NAME#v} -X dnsku/internal/update.Repo=${GITHUB_REPOSITORY}"
+      - name: Package and sign
+        env:
+          RELEASE_KEY: ${{ secrets.DNSKU_RELEASE_KEY }}
+        run: |
+          umask 077
+          printf '%s\n' "$RELEASE_KEY" > "$RUNNER_TEMP/key.pem"
+          scripts/release/package.sh "${GITHUB_REF_NAME#v}" "$RUNNER_TEMP/key.pem" "$RUNNER_TEMP/out"
+          rm -f "$RUNNER_TEMP/key.pem"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes "$RUNNER_TEMP"/out/*

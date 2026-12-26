@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { api } from "../../lib/api";
 import { invalidateConfig, useConfigStatus } from "../../lib/queries";
 import { useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useConfigActions } from "../config/ConfigActions";
 import { activationLabel } from "../config/ApplyDialog";
 import { Button } from "../ui/button";
@@ -45,23 +46,15 @@ export function PendingTray() {
             <span data-testid="pending-count">{status.pending_count}</span> perubahan tertunda
           </strong>
           <span className="pending-tray-sub">
-            {activationLabel(status.activation.kind)} · {status.changed_files} file konfigurasi
+            Draft tersimpan · {activationLabel(status.activation.kind)} · terapkan di Maintenance
           </span>
         </div>
         <div className="pending-tray-actions">
           {!actions.modalOpen && (
             <>
-              <Button size="sm" onClick={actions.openDiff}>
-                <GitCompareArrows size={15} aria-hidden="true" /> Lihat diff
-              </Button>
-              <Button
-                size="sm"
-                variant="primary"
-                onClick={actions.openApply}
-                disabled={status.activation.kind === "none"}
-              >
-                Terapkan
-              </Button>
+              <Link to="/maintenance" className="btn btn-sm btn-primary">
+                <GitCompareArrows size={15} aria-hidden="true" /> Tinjau &amp; terapkan
+              </Link>
               <Button size="sm" variant="ghost" onClick={() => setDiscardOpen(true)}>
                 <Trash2 size={15} aria-hidden="true" /> Buang
               </Button>

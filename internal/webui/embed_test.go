@@ -12,7 +12,7 @@ func TestDistContainsBuiltSPA(t *testing.T) {
 		t.Fatal(err)
 	}
 	html := string(b)
-	if !strings.Contains(html, "TRUST-NG Control Plane") || !strings.Contains(html, `id="root"`) || !strings.Contains(html, `type="module"`) {
+	if !strings.Contains(html, "YasuraDNS Control Plane") || !strings.Contains(html, `id="root"`) || !strings.Contains(html, `type="module"`) {
 		t.Fatalf("unexpected index: %s", html)
 	}
 }

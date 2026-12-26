@@ -26,6 +26,9 @@ func testServer(t *testing.T, deps Deps) (*Client, func()) {
 	if err := os.WriteFile(tokFile, []byte(token), 0600); err != nil {
 		t.Fatal(err)
 	}
+	if deps.Paths.Root == "" { // never the host's /etc
+		deps.Paths.Root = t.TempDir()
+	}
 	if deps.Logger == nil {
 		deps.Logger = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
@@ -62,7 +65,7 @@ func TestClientServerRoundTrip(t *testing.T) {
 	env := &apply.SimulatedEnv{}
 	staging := filepath.Join(t.TempDir(), "staging")
 	svc := apply.New(env, apply.Options{StagingDir: staging, AllowTakeover: true})
-	c, stop := testServer(t, Deps{Applier: svc, Version: "test-1", Env: env})
+	c, stop := testServer(t, Deps{Applier: svc, Version: "test-1", Env: env, Paths: render.Paths{Root: root}})
 	defer stop()
 	var out VersionInfo
 	if err := c.Call(context.Background(), OpVersion, nil, &out); err != nil {
@@ -76,13 +79,22 @@ func TestClientServerRoundTrip(t *testing.T) {
 		Revision:      1,
 		State:         helperTestState("9.9.9.9"),
 		PreviousState: helperTestState(),
-		Paths:         render.Paths{Root: root},
+		Paths:         render.Paths{Root: filepath.Join(root, "caller")}, // ignored
 	}, func(s apply.Step) { steps = append(steps, s) })
 	if err != nil {
 		t.Fatal(err)
 	}
 	if res.Activation != "reload" || len(steps) == 0 {
 		t.Fatalf("res=%+v steps=%v", res, steps)
+	}
+	if _, err := os.Stat(filepath.Join(root, "etc/unbound/unbound.conf")); err != nil {
+		t.Fatal("not written to the helper's own paths", err)
+	}
+	if fi, err := os.Stat(filepath.Join(root, "etc/snmp/snmpd.conf")); err != nil || fi.Mode().Perm() != 0600 {
+		t.Fatal("snmpd.conf readable by others", fi, err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "caller")); err == nil {
+		t.Fatal("caller chose where root writes")
 	}
 	if !env.Ran("unbound-control", "reload") {
 		t.Fatalf("commands=%v", env.Commands)
