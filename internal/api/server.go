@@ -125,6 +125,16 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/config/versions/{id}/apply", s.protectedMutation(s.handleApplyVersion))
 	mux.HandleFunc("GET /api/lamanlabuh", s.protected(s.handleGetLamanlabuh))
 	mux.HandleFunc("PUT /api/lamanlabuh", s.protectedMutation(s.handlePutLamanlabuh))
+	mux.HandleFunc("GET /api/whitelist", s.protected(s.handleGetWhitelist))
+	mux.HandleFunc("POST /api/whitelist", s.protectedMutation(s.handleCreateWhitelist))
+	mux.HandleFunc("POST /api/whitelist/bulk", s.protectedMutation(s.handleBulkWhitelist))
+	mux.HandleFunc("PATCH /api/whitelist/{id}", s.protectedMutation(s.handlePatchWhitelist))
+	mux.HandleFunc("DELETE /api/whitelist/{id}", s.protectedMutation(s.handleDeleteWhitelist))
+	mux.HandleFunc("GET /api/blacklist", s.protected(s.handleGetBlacklist))
+	mux.HandleFunc("POST /api/blacklist", s.protectedMutation(s.handleCreateBlacklist))
+	mux.HandleFunc("POST /api/blacklist/bulk", s.protectedMutation(s.handleBulkBlacklist))
+	mux.HandleFunc("PATCH /api/blacklist/{id}", s.protectedMutation(s.handlePatchBlacklist))
+	mux.HandleFunc("DELETE /api/blacklist/{id}", s.protectedMutation(s.handleDeleteBlacklist))
 	mux.HandleFunc("GET /api/jobs/{id}", s.protected(s.handleGetJob))
 	mux.HandleFunc("GET /api/jobs/{id}/stream", s.protected(s.handleJobStream))
 	mux.HandleFunc("GET /api/audit", s.protected(s.handleAudit))
@@ -160,6 +170,10 @@ func (s *Server) protectedMutation(h func(http.ResponseWriter, *http.Request, au
 			got := r.Header.Get("X-CSRF-Token")
 			if !auth.ValidCSRF(sess.Token, got, s.CSRFSecret) {
 				httpx.WriteProblem(w, http.StatusForbidden, "csrf_invalid", "token CSRF tidak valid")
+				return
+			}
+			if sess.Role == "viewer" {
+				httpx.WriteProblem(w, http.StatusForbidden, "forbidden", "peran viewer hanya dapat membaca data")
 				return
 			}
 		}
