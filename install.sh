@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # YasuraDNS Control Plane (dnsku) — idempotent Debian 12 installer.
-# Installs the web/helper units, helper token, nginx vhost templates and a SAN
-# certificate. It never deletes /var/www/manage or enables the cutover vhost.
+# One run from a git clone or a release package leaves a working panel: packages,
+# Go and the binary (clone only), Unbound, units, SAN certificate, nginx, first admin.
+# It never deletes /var/www/manage; beside that legacy panel the web vhost and the
+# first admin are left to the cutover in docs/runbook.md.
 #
 # Usage: install.sh [--dir ROOT]
 #   --dir ROOT  staged install for tests: every write goes under ROOT, privileged
@@ -15,8 +17,8 @@ DNsku_USER="dnsku"
 DNsku_GROUP="unbound"
 HELPER_GROUP="dnsku-helper" # helper socket + token; only the dnsku user is a member
 ROOT=""
-log() { printf '[dnsku-install] %s\n' "$*"; }
-die() { printf '[dnsku-install] ERROR: %s\n' "$*" >&2; exit 1; }
+log() { printf '[yasuradns-install] %s\n' "$*"; }
+die() { printf '[yasuradns-install] ERROR: %s\n' "$*" >&2; exit 1; }
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -51,7 +53,7 @@ TOKEN_RUNTIME_DIR="${ROOT}/run/dnsku"
 TOKEN_RUNTIME="${TOKEN_RUNTIME_DIR}/helper.token"
 
 [ -n "${ROOT}" ] || [ "$(id -u)" -eq 0 ] || die "install.sh must run as root"
-[ -f "${BIN_SRC}" ] || die "missing ${BIN_SRC}; run 'make build' first"
+legacy=0; [ ! -d "${ROOT}/var/www/manage" ] || legacy=1
 
 # --- host packages: a fresh Debian 12 has no legacy panel to provide these ---
 # iproute2: ss/ip (ports, TProxy); dns-root-data: initial DNSSEC trust anchor;
@@ -95,6 +97,39 @@ fi
 if [ -z "${ROOT}" ] && [ "${had_snmpd}" -eq 0 ] && [ -e /etc/snmp/snmpd.conf ]; then
   systemctl disable --now snmpd.service || true # the panel enables it (Opsi -> SNMP)
 fi
+
+# --- panel binary: release packages ship it, a git clone builds it ----------
+# A clone always rebuilds, so "git pull" + install.sh never installs an old binary.
+# Go is pinned by checksum and kept in the cache; the system "go" is not touched.
+GO_VERSION=1.26.12
+build_panel() {
+  local arch sum cache=/var/cache/dnsku go_dir part
+  case "$(uname -m)" in
+    x86_64) arch=amd64 sum=625e6b3f7170876645a980a9c5813c1bba8b3182ba2d06f002b8dcbb599b9f1f ;;
+    aarch64) arch=arm64 sum=f9d17b1a3568a74cf5ff519f43de64dd6b90460fb0fc875324b3df8aba991428 ;;
+    *) die "unsupported CPU $(uname -m): build bin/dnsku elsewhere" ;;
+  esac
+  go_dir="${cache}/go${GO_VERSION}"
+  if [ ! -x "${go_dir}/go/bin/go" ]; then
+    log "downloading Go ${GO_VERSION}"
+    install -d -m 0755 "${cache}"
+    part="$(mktemp -d "${cache}/go.XXXXXX")"
+    curl -fsSL --retry 5 --retry-connrefused -o "${part}/go.tar.gz" "https://go.dev/dl/go${GO_VERSION}.linux-${arch}.tar.gz" ||
+      die "Go download failed; check the internet connection and run install.sh again"
+    printf '%s  %s\n' "${sum}" "${part}/go.tar.gz" | sha256sum -c - >/dev/null || die "Go checksum mismatch"
+    tar -xzf "${part}/go.tar.gz" -C "${part}"
+    mv -T "${part}" "${go_dir}"
+  fi
+  log "building the panel (a few minutes on a small VPS)"
+  # The web UI is committed prebuilt, so Node.js is not needed.
+  env -u GOROOT -u GOFLAGS GOPATH="${cache}/gopath" GOCACHE="${cache}/gocache" \
+    make -s -C "${SCRIPT_DIR}" build GO="${go_dir}/go/bin/go" || die "panel build failed"
+}
+if [ -z "${ROOT}" ] && [ -d "${SCRIPT_DIR}/cmd/dnsku" ]; then
+  apt_install make tar
+  build_panel
+fi
+[ -f "${BIN_SRC}" ] || die "missing ${BIN_SRC}: the package is incomplete"
 
 if ! getent group "${DNsku_GROUP}" >/dev/null 2>&1; then
   log "creating group ${DNsku_GROUP}"
@@ -263,6 +298,19 @@ if [ "${need_cert}" -eq 1 ]; then
 fi
 CERT_FP="$(openssl x509 -in "${CERT_PATH}" -noout -fingerprint -sha256 | cut -d= -f2)"
 
+# --- first superuser: only when the database has no account at all ----------
+ADMIN_PASSWORD=""
+db_query() { runuser -u "${DNsku_USER}" -- sqlite3 -cmd '.timeout 10000' /var/lib/dnsku/dnsku.db "$1"; }
+if [ -z "${ROOT}" ] && [ "${legacy}" -eq 0 ]; then
+  users="$(db_query "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='users'")"
+  [ "${users}" = 0 ] || users="$(db_query 'SELECT count(*) FROM users')"
+  if [ "${users}" = 0 ]; then
+    log "creating the first superuser"
+    ADMIN_PASSWORD="$(openssl rand -hex 12)"
+    printf '%s\n' "${ADMIN_PASSWORD}" | runuser -u "${DNsku_USER}" -- "${ROOT}/usr/local/sbin/dnsku" admin set-password --username admin
+  fi
+fi
+
 # --- systemd units ---------------------------------------------------------
 install -m 0644 "${SCRIPT_DIR}/systemd/dnsku-helper.service" "${ROOT}/etc/systemd/system/dnsku-helper.service"
 install -m 0644 "${SCRIPT_DIR}/systemd/dnsku.service" "${ROOT}/etc/systemd/system/dnsku.service"
@@ -293,7 +341,7 @@ else
   log "systemctl not found; units installed but not started"
 fi
 
-# --- nginx vhost templates (not enabled by default) ------------------------
+# --- nginx vhost: enabled unless a legacy panel is still in charge ------------------------
 SITES="${ROOT}/etc/nginx/sites-available"
 install -d -m 0755 "${SITES}" "${ROOT}/etc/nginx/sites-enabled"
 # Keep a web port changed from the panel (Keamanan -> Port) across re-installs.
@@ -314,18 +362,40 @@ render_vhost() {
 }
 render_vhost "${web_port}" "${SITES}/dnsku"
 render_vhost 40444 "${SITES}/dnsku-staging"
+ENABLED="${ROOT}/etc/nginx/sites-enabled"
+if [ "${legacy}" -eq 0 ] && [ ! -L "${ENABLED}/dnsku" ] && [ ! -L "${ENABLED}/dnsku-staging" ]; then
+  ln -s /etc/nginx/sites-available/dnsku "${ENABLED}/dnsku"
+fi
 if [ -n "${ROOT}" ] || command -v nginx >/dev/null 2>&1; then
   priv nginx -t
-  priv systemctl enable --now nginx.service || log "nginx did not start; see journalctl -u nginx"
+  priv systemctl enable nginx.service
+  priv systemctl reload-or-restart nginx.service || log "nginx did not start; see journalctl -u nginx"
 else
   log "nginx not found; skipping nginx -t"
 fi
 
-log "units installed: dnsku-helper.service, dnsku.service, dnsku-metrics.timer (enabled)"
-log "nginx templates: ${SITES}/dnsku and dnsku-staging (:40444)"
-log "cutover vhost is NOT enabled by default; see docs/runbook.md"
-log "web URL after cutover: https://${primary_host}:${web_port}/"
-log "staging URL after enabling: https://${primary_host}:40444/"
+# The certificate lists every address; print the one that carries the default route.
+address="$(ip -o route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([^ ]*\).*/\1/p' || true)"
+if [ -z "${ROOT}" ] && [ -L "${ENABLED}/dnsku" ] && command -v systemctl >/dev/null 2>&1; then
+  for try in $(seq 30); do
+    if curl -fsSk -o /dev/null "https://127.0.0.1:${web_port}/" 2>/dev/null; then break; fi
+    [ "${try}" -lt 30 ] || die "the panel does not answer on port ${web_port}; see: journalctl -u dnsku -u dnsku-helper -u nginx"
+    sleep 1
+  done
+fi
+
 log "TLS SHA-256 fingerprint: ${CERT_FP}"
-log "create or recover the first superuser: 'sudo -u dnsku dnsku admin set-password --username admin'"
-log "migrate the legacy panel: 'sudo dnsku migrate --dry-run' (report only), then 'sudo dnsku migrate' (or --yes); /var/www/manage is left in place"
+if [ "${legacy}" -eq 1 ]; then
+  log "legacy panel found: the vhost was not enabled and no admin was created; see Cutover in docs/runbook.md"
+  log "migrate it: 'sudo dnsku migrate --dry-run' (report only), then 'sudo dnsku migrate' (or --yes); /var/www/manage is left in place"
+  log "create or recover a superuser: 'sudo -u dnsku dnsku admin set-password --username admin'"
+else
+  log "DONE. Open https://${address:-${primary_host}}:${web_port}/ (self-signed certificate: the browser warns once)"
+  if [ -n "${ADMIN_PASSWORD}" ]; then
+    log "username: admin"
+    log "password: ${ADMIN_PASSWORD}   (shown only now; change it after the first login)"
+  else
+    log "existing accounts kept; recover one with: sudo -u dnsku dnsku admin set-password --username admin"
+  fi
+  log "DNS starts after the first Terapkan in the panel: fill in Clients first, or only this server may query it"
+fi

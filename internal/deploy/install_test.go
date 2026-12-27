@@ -47,7 +47,7 @@ func stagedInstall(t *testing.T, checkconfExit string) (root string, run func() 
 	writeFile(t, filepath.Join(src, "bin/dnsku"), "#!/bin/sh\n", 0o755)
 
 	marker := filepath.Join(stubs, "called")
-	for _, c := range []string{"useradd", "groupadd", "systemctl", "nginx", "chown", "apt-get", "nft", "curl"} {
+	for _, c := range []string{"useradd", "groupadd", "systemctl", "nginx", "chown", "apt-get", "nft", "curl", "runuser", "make"} {
 		writeFile(t, filepath.Join(stubs, c), "#!/bin/sh\necho "+c+" \"$@\" >> '"+marker+"'\nexit 97\n", 0o755)
 	}
 	writeFile(t, filepath.Join(stubs, "ip"), "#!/bin/sh\necho '2: eth0 inet 192.0.2.10/24'\necho '2: eth0 inet6 2001:db8:1:2:3:4:5:6/64'\n", 0o755)
@@ -131,6 +131,36 @@ func TestInstallTempRootTwice(t *testing.T) {
 			t.Errorf("legacy file %s changed", f)
 		}
 	}
+}
+
+// Without a legacy panel the web vhost is ready right after the install.
+func TestInstallEnablesVhostOnFreshHost(t *testing.T) {
+	root, run := stagedInstall(t, "0")
+	link := filepath.Join(root, "etc/nginx/sites-enabled/dnsku")
+	for i := 0; i < 2; i++ {
+		out, err := run()
+		if err != nil {
+			t.Fatalf("run %d: %v\n%s", i+1, err, out)
+		}
+		mustContain(t, "output", out, "DONE. Open https://")
+		if dest, err := os.Readlink(link); err != nil || dest != "/etc/nginx/sites-available/dnsku" {
+			t.Errorf("vhost link: %q %v", dest, err)
+		}
+	}
+}
+
+// A clone has no bin/dnsku: the installer must build it with a checksummed Go
+// that is the version go.mod asks for.
+func TestInstallerBuildsFromClone(t *testing.T) {
+	script := repoFile(t, "install.sh")
+	mustContain(t, "install.sh", script, "GO_VERSION=", "sha256sum -c", "https://go.dev/dl/", "build_panel")
+	if strings.Contains(script, "run 'make build' first") {
+		t.Error("the installer must build the panel itself")
+	}
+	goMod := repoFile(t, "go.mod")
+	_, rest, _ := strings.Cut(goMod, "\ngo ")
+	major := strings.Join(strings.Split(strings.Fields(rest)[0], ".")[:2], ".")
+	mustContain(t, "install.sh", script, "GO_VERSION="+major+".")
 }
 
 func TestInstallFailsWhenEngineLacksDirectives(t *testing.T) {

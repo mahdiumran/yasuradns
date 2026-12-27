@@ -46,39 +46,30 @@ sendiri.
 
 ## Instalasi cepat
 
-Butuh Debian 12 dan akses root. Installer memasang semua dependensi dan membangun
-Unbound yang sudah di-patch tanpa pertanyaan (sekitar 3 menit pada uji kami).
+Butuh Debian 12, akses root, dan internet.
 
-1. **Ambil paket.** Dari paket rilis (linux-amd64):
+```sh
+sudo apt-get install -y git
+git clone https://github.com/mahdiumran/yasuradns && cd yasuradns
+sudo ./install.sh
+```
 
-   ```sh
-   tar -xzf dnsku-vX.Y.Z-linux-amd64.tar.gz && cd dnsku
-   ```
+Installer bekerja sampai selesai tanpa pertanyaan: memasang dependensi, membangun panel
+dan Unbound yang sudah di-patch, membuat sertifikat, mengaktifkan nginx, dan membuat akun
+`admin`. Alamat panel dan kata sandi awal dicetak di akhir, **hanya sekali**.
 
-   Atau dari source (lihat [Build dan tes](#build-dan-tes)): `make build` di folder repo.
+Setelah itu:
 
-2. **Pasang, lalu buat superuser** (kata sandi minimal 12 karakter):
+1. **Buka `https://<ip-server>:40443/`** dan masuk. Sertifikat bawaan self-signed, jadi
+   browser menampilkan peringatan; cocokkan dengan fingerprint yang dicetak installer.
+2. **Isi Clients, Lamanlabuh, dan Sumber Blocklist, lalu Terapkan.** DNS mulai melayani
+   setelah penerapan pertama. Selama **Clients** kosong, hanya server itu sendiri yang
+   dilayani.
 
-   ```sh
-   sudo ./install.sh
-   sudo -u dnsku dnsku admin set-password --username admin
-   ```
+Memperbarui: `git pull && sudo ./install.sh`. Akun, konfigurasi, dan data dipertahankan.
 
-3. **Aktifkan panel di nginx.** Langkah ini sengaja manual agar panel lama yang masih
-   berjalan tidak tertimpa. Bila ada panel lama, ikuti bagian Cutover di
-   [runbook](docs/runbook.md#cutover).
-
-   ```sh
-   sudo ln -s /etc/nginx/sites-available/dnsku /etc/nginx/sites-enabled/dnsku
-   sudo nginx -t && sudo systemctl reload nginx
-   ```
-
-4. **Buka `https://<ip-server>:40443/`.** Sertifikat bawaan self-signed, jadi browser
-   menampilkan peringatan; cocokkan dengan fingerprint yang dicetak installer.
-
-5. **Isi Clients, Lamanlabuh, dan Sumber Blocklist, lalu Terapkan.** Ketiganya kosong
-   pada instalasi baru. Selama **Clients** kosong, setelah penerapan pertama hanya
-   server itu sendiri yang dilayani DNS.
+Bila server masih menjalankan panel lama (`/var/www/manage`), installer tidak mengaktifkan
+vhost dan tidak membuat akun; ikuti bagian Cutover di [runbook](docs/runbook.md#cutover).
 
 ## Dokumentasi
 

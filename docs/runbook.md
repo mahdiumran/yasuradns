@@ -23,9 +23,12 @@ staging Apply `/run/dnsku/staging` (hanya root), staging blocklist
 ## Build dan instalasi
 
 ```sh
-make build          # menghasilkan bin/dnsku (SPA tertanam)
-sudo ./install.sh   # idempoten
+sudo ./install.sh   # idempoten, tanpa pertanyaan
 ```
+
+Dari `git clone`, installer mengunduh Go (versi dan checksum dipatok) ke
+`/var/cache/dnsku` lalu membangun `bin/dnsku` setiap kali dijalankan. Paket rilis
+sudah berisi binary, jadi langkah itu dilewati.
 
 `install.sh` membuat user `dnsku` (grup `unbound`) dan direktori data, membuat
 grup `dnsku-helper` (hanya berisi `dnsku`), token helper acak di
@@ -40,7 +43,10 @@ sertifikat self-signed dengan SAN untuk hostname dan semua alamat IP lokal
 global. Sertifikat yang sudah memiliki SAN dipertahankan. Fingerprint SHA-256
 sertifikat aktif dicetak di akhir instalasi.
 
-vhost cutover **tidak diaktifkan** oleh `install.sh`. Jika vhost dnsku yang
+Pada server tanpa panel lama, installer juga mengaktifkan vhost dnsku di nginx dan,
+bila basis data belum punya akun, membuat superuser `admin` dengan kata sandi acak
+yang dicetak sekali di akhir. Bila `/var/www/manage` ada, vhost **tidak diaktifkan**
+dan akun tidak dibuat; lanjutkan dengan [Cutover](#cutover). Jika vhost dnsku yang
 sudah ada berbeda dari template (misalnya disunting tangan), salinannya disimpan
 sebagai `dnsku.bak.<stempel-UTC>` sebelum ditimpa.
 
