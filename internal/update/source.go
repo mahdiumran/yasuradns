@@ -1,4 +1,4 @@
-// Package update installs signed dnsku releases published on GitHub.
+// Package update installs signed yasuradns releases published on GitHub.
 package update
 
 import (
@@ -89,7 +89,7 @@ func DefaultSource() (Source, error) {
 		return Source{}, errors.New("release.pub bukan kunci ed25519")
 	}
 	return Source{
-		API: "https://api.github.com", Repo: Repo, Key: key, TokenFile: "/etc/dnsku/github.token",
+		API: "https://api.github.com", Repo: Repo, Key: key, TokenFile: "/etc/yasuradns/github.token",
 		HTTP: &http.Client{Timeout: 10 * time.Minute},
 	}, nil
 }
@@ -100,7 +100,7 @@ func (s Source) get(ctx context.Context, url, accept string, limit int64) ([]byt
 		return nil, err
 	}
 	req.Header.Set("Accept", accept)
-	req.Header.Set("User-Agent", "dnsku")
+	req.Header.Set("User-Agent", "yasuradns")
 	tok, err := os.ReadFile(s.TokenFile)
 	if err == nil {
 		// net/http drops this header when GitHub redirects to its storage host.
@@ -170,7 +170,7 @@ func (s Source) Download(ctx context.Context, version, dir string) (string, erro
 	if err != nil {
 		return "", err
 	}
-	name := fmt.Sprintf("dnsku-v%s-linux-%s.tar.gz", version, runtime.GOARCH)
+	name := fmt.Sprintf("yasuradns-v%s-linux-%s.tar.gz", version, runtime.GOARCH)
 	files := map[string][]byte{}
 	for _, f := range []string{sumsName, sigName, name} {
 		url, ok := r.assets[f]

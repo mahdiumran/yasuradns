@@ -12,11 +12,11 @@ import (
 	"sync"
 	"time"
 
-	"dnsku/internal/auth"
-	"dnsku/internal/authz"
-	"dnsku/internal/helper"
-	"dnsku/internal/httpx"
-	"dnsku/internal/metrics"
+	"yasuradns/internal/auth"
+	"yasuradns/internal/authz"
+	"yasuradns/internal/helper"
+	"yasuradns/internal/httpx"
+	"yasuradns/internal/metrics"
 )
 
 const statsResetPhrase = "RESET STATISTIK"
@@ -362,7 +362,7 @@ func (s *Server) handleStatsExport(w http.ResponseWriter, r *http.Request, _ aut
 		return
 	}
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-	w.Header().Set("Content-Disposition", `attachment; filename="dnsku-metrics-`+rng+`.csv"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="yasuradns-metrics-`+rng+`.csv"`)
 	cw := csv.NewWriter(w)
 	_ = cw.Write([]string{"ts", "unbound_ok", "queries", "allowed", "blocked", "cache_hits", "cache_miss", "recursion", "dnssec",
 		"tcp_queries", "udp_queries", "p50_ms", "p95_ms", "p99_ms", "live_clients", "rss", "cpu_pct", "load1", "disk_used", "disk_total", "temp_c"})

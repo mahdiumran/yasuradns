@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"dnsku/internal/auth"
-	"dnsku/internal/blocklist"
-	"dnsku/internal/cdb"
+	"yasuradns/internal/auth"
+	"yasuradns/internal/blocklist"
+	"yasuradns/internal/cdb"
 )
 
 func bigSourceBody() string {
@@ -117,7 +117,7 @@ func TestBlocklistUpdateJobSuccessLocalRebuildAndPersistence(t *testing.T) {
 	if string(count) != "1201\n" {
 		t.Fatalf("trust.count=%q", count)
 	}
-	cachePath := filepath.Join(e.root, "var/lib/dnsku/blocklist/source.norm")
+	cachePath := filepath.Join(e.root, "var/lib/yasuradns/blocklist/source.norm")
 	cacheBefore, err := os.ReadFile(cachePath)
 	if err != nil {
 		t.Fatal(err)
@@ -225,7 +225,7 @@ func TestBlocklistUpdateValidationFailurePreservesActiveAndMarksFailed(t *testin
 	e.mustLogin(t, "admin", "dev-test-admin-password")
 	activePath := filepath.Join(e.root, "etc/unbound/db/blacklist.db")
 	oldActive := writeAPICDB(t, activePath, "old.example")
-	cachePath := filepath.Join(e.root, "var/lib/dnsku/blocklist/source.norm")
+	cachePath := filepath.Join(e.root, "var/lib/yasuradns/blocklist/source.norm")
 	if err := os.MkdirAll(filepath.Dir(cachePath), 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -257,7 +257,7 @@ func TestBlocklistUpdateValidationFailurePreservesActiveAndMarksFailed(t *testin
 	if string(gotCache) != "cached.example\n" {
 		t.Fatalf("source cache changed on validation failure: %q", gotCache)
 	}
-	if _, err := os.Stat(filepath.Join(e.root, "var/lib/dnsku/staging/blocklist/blacklist.db.new")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(e.root, "var/lib/yasuradns/staging/blocklist/blacklist.db.new")); !os.IsNotExist(err) {
 		t.Fatalf("staged CDB built despite validation failure: %v", err)
 	}
 	var runStatus, health string
@@ -292,7 +292,7 @@ func TestBlocklistUpdateSwapFailureRollsBackAndReports(t *testing.T) {
 	e.mustLogin(t, "admin", "dev-test-admin-password")
 	activePath := filepath.Join(e.root, "etc/unbound/db/blacklist.db")
 	oldActive := writeAPICDB(t, activePath, "old.example", "older.example")
-	cachePath := filepath.Join(e.root, "var/lib/dnsku/blocklist/source.norm")
+	cachePath := filepath.Join(e.root, "var/lib/yasuradns/blocklist/source.norm")
 	if err := os.MkdirAll(filepath.Dir(cachePath), 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -397,5 +397,107 @@ func TestBlocklistUpdatePermissionsAndConcurrency(t *testing.T) {
 	job := e.waitJob(t, jobID)
 	if job["status"] != "succeeded" {
 		t.Fatalf("noc job=%v", job)
+	}
+}
+
+// Applying a changed manual blacklist must block the domain without a separate
+// "Update Blacklist", also on a new server that never fetched a source.
+func TestApplyActivatesManualBlacklist(t *testing.T) {
+	e := newTestEnv(t, true, true)
+	e.mustLogin(t, "admin", "dev-test-admin-password")
+	runs := 0
+	apply := func(wantRun bool) {
+		t.Helper()
+		status, env := e.do(t, "POST", "/api/config/apply", map[string]any{"restart_confirmed": true}, nil)
+		if status != 202 {
+			t.Fatalf("apply status=%d env=%v", status, env)
+		}
+		if job := e.waitJob(t, env["data"].(map[string]any)["job_id"].(string)); job["status"] != "succeeded" {
+			t.Fatalf("apply job=%v", job)
+		}
+		if wantRun {
+			runs++
+		}
+		rows, err := e.db.Query(`SELECT id FROM jobs WHERE type='blocklist.update'`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ids []string
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				t.Fatal(err)
+			}
+			ids = append(ids, id)
+		}
+		rows.Close()
+		if len(ids) != runs {
+			t.Fatalf("blocklist jobs=%d, want %d", len(ids), runs)
+		}
+		for _, id := range ids {
+			if job := e.waitJob(t, id); job["status"] != "succeeded" {
+				t.Fatalf("blocklist job=%v", job)
+			}
+		}
+	}
+	blocked := func(domain string) bool {
+		t.Helper()
+		r, err := cdb.Open(filepath.Join(e.root, "etc/unbound/db/blacklist.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Close()
+		_, _, ok, err := r.LookupDomain(domain)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+
+	var ids []string
+	for i, d := range []string{"manual1.example", "manual2.example"} {
+		status, env := e.do(t, "POST", "/api/blacklist", map[string]any{"value": d}, revHeaders(int64(i)))
+		if status != 201 {
+			t.Fatalf("create status=%d env=%v", status, env)
+		}
+		var id int64
+		if err := e.db.QueryRow(`SELECT id FROM blacklist_local WHERE value=?`, d).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, itoaTest(id))
+		apply(true)
+		if !blocked(d) {
+			t.Fatalf("%s must be blocked after apply", d)
+		}
+	}
+	apply(false) // nothing changed in the blacklist
+	for i, id := range ids {
+		if status, env := e.do(t, "DELETE", "/api/blacklist/"+id, nil, revHeaders(int64(i+2))); status != 200 && status != 204 {
+			t.Fatalf("delete status=%d env=%v", status, env)
+		}
+	}
+	apply(true)
+	if blocked("manual1.example") || blocked("manual2.example") {
+		t.Fatal("removed entries must no longer be blocked")
+	}
+}
+
+// A lost snapshot beside a filled CDB must not replace the Komdigi list with
+// the few manual entries.
+func TestLocalRebuildKeepsFilledCDBWithoutSnapshot(t *testing.T) {
+	e := newTestEnv(t, true, true)
+	e.mustLogin(t, "admin", "dev-test-admin-password")
+	path := filepath.Join(e.root, "etc/unbound/db/blacklist.db")
+	before := writeAPICDB(t, path, "upstream1.example", "upstream2.example")
+	status, env := e.do(t, "POST", "/api/blocklist/update", map[string]any{"fetch": false}, nil)
+	if status != 202 {
+		t.Fatalf("status=%d env=%v", status, env)
+	}
+	job := e.waitJob(t, env["data"].(map[string]any)["job_id"].(string))
+	if job["status"] != "failed" || jobResultMap(t, job)["code"] != "source_cache_missing" {
+		t.Fatalf("job=%v", job)
+	}
+	if after, _ := os.ReadFile(path); !bytes.Equal(before, after) {
+		t.Fatal("active CDB changed")
 	}
 }

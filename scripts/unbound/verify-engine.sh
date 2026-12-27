@@ -48,7 +48,7 @@ case "${version_line}" in
   *) fail "unexpected Unbound version: ${version_line:-<empty>} (required 1.26.x)" ;;
 esac
 
-tmpdir="$(mktemp -d "${TMPDIR:-/tmp}/dnsku-verify-engine.XXXXXX")"
+tmpdir="$(mktemp -d "${TMPDIR:-/tmp}/yasuradns-verify-engine.XXXXXX")"
 trap 'rm -rf "${tmpdir}"' EXIT
 conf="${tmpdir}/verify.conf"
 cat > "${conf}" <<CONF

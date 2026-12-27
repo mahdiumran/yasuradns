@@ -15,12 +15,12 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"dnsku/internal/audit"
-	"dnsku/internal/auth"
-	"dnsku/internal/db"
+	"yasuradns/internal/audit"
+	"yasuradns/internal/auth"
+	"yasuradns/internal/db"
 )
 
-const adminUsage = "penggunaan: dnsku admin set-password [--username admin] [--disable-2fa] [--db FILE]"
+const adminUsage = "penggunaan: yasuradns admin set-password [--username admin] [--disable-2fa] [--db FILE]"
 
 // Same rule as the web panel's user form.
 var usernameRe = regexp.MustCompile(`^[A-Za-z0-9._-]{3,64}$`)
@@ -31,10 +31,10 @@ func runAdmin(args []string, in io.Reader, out io.Writer) error {
 	if len(args) == 0 || args[0] != "set-password" {
 		return errors.New(adminUsage)
 	}
-	fl := flag.NewFlagSet("dnsku admin set-password", flag.ContinueOnError)
+	fl := flag.NewFlagSet("yasuradns admin set-password", flag.ContinueOnError)
 	username := fl.String("username", "admin", "nama pengguna")
 	disable2FA := fl.Bool("disable-2fa", false, "matikan 2FA akun (pemulihan)")
-	dbPath := fl.String("db", envOr("DNSKU_DB", "/var/lib/dnsku/dnsku.db"), "sqlite database path")
+	dbPath := fl.String("db", envOr("YASURADNS_DB", "/var/lib/yasuradns/yasuradns.db"), "sqlite database path")
 	if err := fl.Parse(args[1:]); err != nil {
 		return err
 	}
@@ -44,7 +44,7 @@ func runAdmin(args []string, in io.Reader, out io.Writer) error {
 	}
 	// Creating it here could leave it owned by root and unusable by the service.
 	if _, err := os.Stat(*dbPath); errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("basis data %s belum ada: jalankan install.sh lalu start dnsku.service", *dbPath)
+		return fmt.Errorf("basis data %s belum ada: jalankan install.sh lalu start yasuradns.service", *dbPath)
 	}
 	password, err := readPassword(in, out)
 	if err != nil {

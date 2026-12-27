@@ -1,5 +1,5 @@
-// Package legacyimport reads the legacy TRUST-NG PHP panel and the live
-// Unbound configuration and maps them onto the dnsku logical state.
+// Package legacyimport reads the legacy PHP panel and the live
+// Unbound configuration and maps them onto the yasuradns logical state.
 //
 // Everything here is read-only: legacy files are only ever opened O_RDONLY.
 package legacyimport
@@ -22,10 +22,10 @@ import (
 
 	_ "modernc.org/sqlite"
 
-	"dnsku/internal/configstate"
-	"dnsku/internal/engine"
-	"dnsku/internal/protection"
-	"dnsku/internal/render"
+	"yasuradns/internal/configstate"
+	"yasuradns/internal/engine"
+	"yasuradns/internal/protection"
+	"yasuradns/internal/render"
 )
 
 const (
@@ -461,7 +461,7 @@ func (s scanner) users(ctx context.Context, opts ScanOptions) {
 // cannot create -wal/-shm/journal files next to the original and uncheckpointed
 // rows are still seen. Password hashes are never selected.
 func readAuthDB(ctx context.Context, path string) ([]LegacyUser, error) {
-	tmp, err := os.MkdirTemp("", "dnsku-authdb-")
+	tmp, err := os.MkdirTemp("", "yasuradns-authdb-")
 	if err != nil {
 		return nil, err
 	}

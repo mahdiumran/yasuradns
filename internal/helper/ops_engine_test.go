@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"dnsku/internal/apply"
-	"dnsku/internal/db"
-	"dnsku/internal/engine"
+	"yasuradns/internal/apply"
+	"yasuradns/internal/db"
+	"yasuradns/internal/engine"
 )
 
 type helperEngineRunner struct {

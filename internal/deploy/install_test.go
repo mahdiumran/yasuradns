@@ -37,14 +37,14 @@ func stagedInstall(t *testing.T, checkconfExit string) (root string, run func() 
 	}
 	src, root, stubs := t.TempDir(), t.TempDir(), t.TempDir()
 	for _, f := range []string{
-		"install.sh", "nginx/dnsku.conf", "scripts/unbound/verify-engine.sh",
-		"systemd/dnsku.service", "systemd/dnsku-helper.service", "systemd/dnsku-metrics.service",
-		"systemd/dnsku-update@.service", "docs/runbook.md",
-		"systemd/dnsku-metrics.timer", "systemd/dnsku-tproxy-routing.service", "systemd/unbound-dnsku.conf",
+		"install.sh", "nginx/yasuradns.conf", "scripts/unbound/verify-engine.sh",
+		"systemd/yasuradns.service", "systemd/yasuradns-helper.service", "systemd/yasuradns-metrics.service",
+		"systemd/yasuradns-update@.service", "docs/runbook.md",
+		"systemd/yasuradns-metrics.timer", "systemd/yasuradns-tproxy-routing.service", "systemd/unbound-yasuradns.conf",
 	} {
 		writeFile(t, filepath.Join(src, f), repoFile(t, f), 0o644)
 	}
-	writeFile(t, filepath.Join(src, "bin/dnsku"), "#!/bin/sh\n", 0o755)
+	writeFile(t, filepath.Join(src, "bin/yasuradns"), "#!/bin/sh\n", 0o755)
 
 	marker := filepath.Join(stubs, "called")
 	for _, c := range []string{"useradd", "groupadd", "systemctl", "nginx", "chown", "apt-get", "nft", "curl", "runuser", "make"} {
@@ -86,44 +86,44 @@ func TestInstallTempRootTwice(t *testing.T) {
 	}
 	mustContain(t, "output", first,
 		"skip (--dir): systemctl enable nftables.service",
-		"skip (--dir): systemctl enable dnsku-helper.service dnsku.service",
+		"skip (--dir): systemctl enable yasuradns-helper.service yasuradns.service",
 		"skip (--dir): nginx -t",
 		"TLS SHA-256 fingerprint:",
-		"dnsku migrate",
+		"yasuradns migrate",
 	)
 	at := func(rel string) string { return readFile(t, filepath.Join(root, rel)) }
-	token, cert := at("etc/dnsku/helper.token"), at("etc/nginx/ssl/trustng.crt")
+	token, cert := at("etc/yasuradns/helper.token"), at("etc/nginx/ssl/yasuradns.crt")
 	if link, err := os.Readlink(filepath.Join(root, "usr/local/etc/unbound/unbound.conf")); err != nil || link != "/etc/unbound/unbound.conf" {
 		t.Errorf("unbound-control config link: %q %v", link, err)
 	}
-	if _, err := os.Stat(filepath.Join(root, "var/lib/dnsku/dnsku.db")); err != nil {
-		t.Error("database must be pre-created for the dnsku user:", err)
+	if _, err := os.Stat(filepath.Join(root, "var/lib/yasuradns/yasuradns.db")); err != nil {
+		t.Error("database must be pre-created for the yasuradns user:", err)
 	}
-	if at("etc/systemd/system/unbound.service.d/10-dnsku.conf") != repoFile(t, "systemd/unbound-dnsku.conf") {
+	if at("etc/systemd/system/unbound.service.d/10-yasuradns.conf") != repoFile(t, "systemd/unbound-yasuradns.conf") {
 		t.Error("supervision drop-in not installed")
 	}
-	mustContain(t, "default vhost", at("etc/nginx/sites-available/dnsku"), "listen 40443 ssl;", "listen [::]:40443 ssl;")
-	mustContain(t, "staging vhost", at("etc/nginx/sites-available/dnsku-staging"),
+	mustContain(t, "default vhost", at("etc/nginx/sites-available/yasuradns"), "listen 40443 ssl;", "listen [::]:40443 ssl;")
+	mustContain(t, "staging vhost", at("etc/nginx/sites-available/yasuradns-staging"),
 		"listen 40444 ssl;", "listen [::]:40444 ssl;",
-		"ssl_certificate /etc/nginx/ssl/trustng.crt;", "ssl_certificate_key /etc/nginx/ssl/trustng.key;")
-	if _, err := os.Lstat(filepath.Join(root, "etc/nginx/sites-enabled/dnsku")); err == nil {
+		"ssl_certificate /etc/nginx/ssl/yasuradns.crt;", "ssl_certificate_key /etc/nginx/ssl/yasuradns.key;")
+	if _, err := os.Lstat(filepath.Join(root, "etc/nginx/sites-enabled/yasuradns")); err == nil {
 		t.Error("installer must not enable the cutover vhost")
 	}
 
 	// A port changed from the panel plus a hand edit survive a re-install.
-	vhost := filepath.Join(root, "etc/nginx/sites-available/dnsku")
-	edited := "# hand edit\n" + strings.ReplaceAll(at("etc/nginx/sites-available/dnsku"), "40443 ssl;", "41000 ssl;")
+	vhost := filepath.Join(root, "etc/nginx/sites-available/yasuradns")
+	edited := "# hand edit\n" + strings.ReplaceAll(at("etc/nginx/sites-available/yasuradns"), "40443 ssl;", "41000 ssl;")
 	writeFile(t, vhost, edited, 0o644)
 	second, err := run()
 	if err != nil {
 		t.Fatalf("second run: %v\n%s", err, second)
 	}
-	mustContain(t, "re-installed vhost", at("etc/nginx/sites-available/dnsku"), "listen 41000 ssl;", "listen [::]:41000 ssl;")
+	mustContain(t, "re-installed vhost", at("etc/nginx/sites-available/yasuradns"), "listen 41000 ssl;", "listen [::]:41000 ssl;")
 	backups, _ := filepath.Glob(vhost + ".bak.*")
 	if len(backups) != 1 || readFile(t, backups[0]) != edited {
 		t.Errorf("edited vhost must be backed up, got %v", backups)
 	}
-	if at("etc/dnsku/helper.token") != token || at("etc/nginx/ssl/trustng.crt") != cert {
+	if at("etc/yasuradns/helper.token") != token || at("etc/nginx/ssl/yasuradns.crt") != cert {
 		t.Error("re-install must keep the helper token and SAN certificate")
 	}
 	for f, c := range legacy {
@@ -136,20 +136,20 @@ func TestInstallTempRootTwice(t *testing.T) {
 // Without a legacy panel the web vhost is ready right after the install.
 func TestInstallEnablesVhostOnFreshHost(t *testing.T) {
 	root, run := stagedInstall(t, "0")
-	link := filepath.Join(root, "etc/nginx/sites-enabled/dnsku")
+	link := filepath.Join(root, "etc/nginx/sites-enabled/yasuradns")
 	for i := 0; i < 2; i++ {
 		out, err := run()
 		if err != nil {
 			t.Fatalf("run %d: %v\n%s", i+1, err, out)
 		}
 		mustContain(t, "output", out, "DONE. Open https://")
-		if dest, err := os.Readlink(link); err != nil || dest != "/etc/nginx/sites-available/dnsku" {
+		if dest, err := os.Readlink(link); err != nil || dest != "/etc/nginx/sites-available/yasuradns" {
 			t.Errorf("vhost link: %q %v", dest, err)
 		}
 	}
 }
 
-// A clone has no bin/dnsku: the installer must build it with a checksummed Go
+// A clone has no bin/yasuradns: the installer must build it with a checksummed Go
 // that is the version go.mod asks for.
 func TestInstallerBuildsFromClone(t *testing.T) {
 	script := repoFile(t, "install.sh")
@@ -170,7 +170,7 @@ func TestInstallFailsWhenEngineLacksDirectives(t *testing.T) {
 		t.Fatalf("expected failure:\n%s", out)
 	}
 	mustContain(t, "output", out, "ERROR", "filter-database/bloomfilter")
-	if _, err := os.Stat(filepath.Join(root, "etc/systemd/system/dnsku.service")); err == nil {
+	if _, err := os.Stat(filepath.Join(root, "etc/systemd/system/yasuradns.service")); err == nil {
 		t.Error("units must not be installed with an unusable engine")
 	}
 }
@@ -190,7 +190,7 @@ func TestInstallerIsUnattendedAndBringsPackages(t *testing.T) {
 }
 
 func TestUnboundUnitRaisesFileLimit(t *testing.T) {
-	mustContain(t, "systemd/unbound-dnsku.conf", repoFile(t, "systemd/unbound-dnsku.conf"), "LimitNOFILE=1048576")
+	mustContain(t, "systemd/unbound-yasuradns.conf", repoFile(t, "systemd/unbound-yasuradns.conf"), "LimitNOFILE=1048576")
 }
 
 func TestInstallerNeverDeletesOrPipesToShell(t *testing.T) {
@@ -209,7 +209,7 @@ func TestInstallerNeverDeletesOrPipesToShell(t *testing.T) {
 func TestEverySSERouteIsUnbuffered(t *testing.T) {
 	// One catch-all location serves every SSE route; a new location block
 	// must set proxy_buffering off itself (and update this test).
-	conf := repoFile(t, "nginx/dnsku.conf")
+	conf := repoFile(t, "nginx/yasuradns.conf")
 	var locations []string
 	for _, line := range strings.Split(conf, "\n") {
 		if l := strings.TrimSpace(line); strings.HasPrefix(l, "location ") {
@@ -222,13 +222,13 @@ func TestEverySSERouteIsUnbuffered(t *testing.T) {
 }
 
 func TestHelperUnitCanWriteManagedPaths(t *testing.T) {
-	unit := repoFile(t, "systemd/dnsku-helper.service")
-	mustContain(t, "helper unit", unit, "ProtectSystem=true", "ReadWritePaths=/usr/local/sbin /usr/local/lib/dnsku")
+	unit := repoFile(t, "systemd/yasuradns-helper.service")
+	mustContain(t, "helper unit", unit, "ProtectSystem=true", "ReadWritePaths=/usr/local/sbin /usr/local/lib/yasuradns")
 }
 
 func TestRunbookCutoverRollback(t *testing.T) {
 	mustContain(t, "docs/runbook.md", repoFile(t, "docs/runbook.md"),
-		"install.sh --dir", "dnsku migrate",
+		"install.sh --dir", "yasuradns migrate",
 		"sites-enabled/trustng", "update-blocklist.timer", "trustng-metrics.timer", "php8.2-fpm",
 		"/var/lib/trustng-auth",
 	)

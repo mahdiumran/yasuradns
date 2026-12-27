@@ -19,9 +19,9 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"dnsku/internal/apply"
-	"dnsku/internal/engine"
-	"dnsku/internal/render"
+	"yasuradns/internal/apply"
+	"yasuradns/internal/engine"
+	"yasuradns/internal/render"
 )
 
 type Deps struct {
@@ -504,11 +504,11 @@ func writeFrame(w io.Writer, v any) error {
 
 var _ = time.Now
 
-// ErrLocked means another helper or `dnsku migrate --apply` holds the mutation lock.
-var ErrLocked = errors.New("helper lain atau dnsku migrate --apply sedang berjalan")
+// ErrLocked means another helper or `yasuradns migrate --apply` holds the mutation lock.
+var ErrLocked = errors.New("helper lain atau yasuradns migrate --apply sedang berjalan")
 
 // LockMutations takes the cross-process lock that serializes the helper with
-// `dnsku migrate --apply`. It is held until the returned file is closed.
+// `yasuradns migrate --apply`. It is held until the returned file is closed.
 func LockMutations(path string) (*os.File, error) {
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {

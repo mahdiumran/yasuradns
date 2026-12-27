@@ -7,13 +7,13 @@ import (
 	"strings"
 	"testing"
 
-	"dnsku/internal/apply"
-	"dnsku/internal/configstate"
-	"dnsku/internal/db"
-	"dnsku/internal/engine"
-	"dnsku/internal/helper"
-	"dnsku/internal/legacyimport"
-	"dnsku/internal/render"
+	"yasuradns/internal/apply"
+	"yasuradns/internal/configstate"
+	"yasuradns/internal/db"
+	"yasuradns/internal/engine"
+	"yasuradns/internal/helper"
+	"yasuradns/internal/legacyimport"
+	"yasuradns/internal/render"
 )
 
 // End to end against a throwaway legacy tree; commands are simulated.
@@ -27,7 +27,7 @@ func TestRunMigrate(t *testing.T) {
 		t.Fatal(err)
 	}
 	host := migrateHost{scan: legacyimport.ScanOptions{LegacyRoot: legacy}, backupPaths: []string{legacy}, env: &apply.SimulatedEnv{}, paths: render.Paths{Root: dir}}
-	dbPath, backups := filepath.Join(dir, "dnsku.db"), filepath.Join(dir, "backups")
+	dbPath, backups := filepath.Join(dir, "yasuradns.db"), filepath.Join(dir, "backups")
 	run := func(input string, args ...string) (string, error) {
 		var out strings.Builder
 		err := runMigrate(append([]string{"--db", dbPath, "--backup-dir", backups}, args...), host, strings.NewReader(input), &out)

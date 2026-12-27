@@ -11,9 +11,9 @@ import (
 	"fmt"
 	"sort"
 
-	"dnsku/internal/apply"
-	"dnsku/internal/configstate"
-	"dnsku/internal/render"
+	"yasuradns/internal/apply"
+	"yasuradns/internal/configstate"
+	"yasuradns/internal/render"
 )
 
 // preservedSettings survive a reset: web/SSH ports, fail2ban jail settings

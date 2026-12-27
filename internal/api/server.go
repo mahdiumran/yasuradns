@@ -17,18 +17,18 @@ import (
 	"sync"
 	"time"
 
-	"dnsku/docs"
-	"dnsku/internal/apply"
-	"dnsku/internal/audit"
-	"dnsku/internal/auth"
-	"dnsku/internal/authz"
-	"dnsku/internal/blocklist"
-	"dnsku/internal/helper"
-	"dnsku/internal/httpx"
-	"dnsku/internal/inspector"
-	"dnsku/internal/jobs"
-	"dnsku/internal/render"
-	"dnsku/internal/webui"
+	"yasuradns/docs"
+	"yasuradns/internal/apply"
+	"yasuradns/internal/audit"
+	"yasuradns/internal/auth"
+	"yasuradns/internal/authz"
+	"yasuradns/internal/blocklist"
+	"yasuradns/internal/helper"
+	"yasuradns/internal/httpx"
+	"yasuradns/internal/inspector"
+	"yasuradns/internal/jobs"
+	"yasuradns/internal/render"
+	"yasuradns/internal/webui"
 )
 
 type HelperCaller interface {
@@ -123,7 +123,7 @@ func (s *Server) seedDevAdmin(ctx context.Context) error {
 	if n > 0 {
 		return nil
 	}
-	password := os.Getenv("DNSKU_DEV_ADMIN_PASSWORD")
+	password := os.Getenv("YASURADNS_DEV_ADMIN_PASSWORD")
 	if password == "" {
 		password = "admin"
 	}
@@ -293,7 +293,7 @@ func (s *Server) Routes() http.Handler {
 
 func (s *Server) protected(h func(http.ResponseWriter, *http.Request, auth.Session)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		c, err := r.Cookie("dnsku_session")
+		c, err := r.Cookie("yasuradns_session")
 		if err != nil || c.Value == "" {
 			httpx.WriteProblem(w, http.StatusUnauthorized, "unauthorized", "sesi tidak valid")
 			return

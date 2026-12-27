@@ -9,11 +9,11 @@ import (
 	"io"
 	"strconv"
 
-	"dnsku/internal/apply"
-	"dnsku/internal/audit"
-	"dnsku/internal/configstate"
-	"dnsku/internal/jobs"
-	"dnsku/internal/render"
+	"yasuradns/internal/apply"
+	"yasuradns/internal/audit"
+	"yasuradns/internal/configstate"
+	"yasuradns/internal/jobs"
+	"yasuradns/internal/render"
 )
 
 // ApplyDraft runs the normal apply pipeline for the current draft and records

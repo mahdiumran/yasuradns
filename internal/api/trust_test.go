@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"dnsku/internal/auth"
+	"yasuradns/internal/auth"
 )
 
 func trustChain(v any) string {

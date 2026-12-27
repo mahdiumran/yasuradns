@@ -1,4 +1,4 @@
-# TRUST-NG v2 M4 — DNS Configuration, TProxy & Bloomfilter Implementation Plan
+# YasuraDNS v2 M4 — DNS Configuration, TProxy & Bloomfilter Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans. Check off tasks as you go; each ends with passing tests and one commit.
 
@@ -6,8 +6,8 @@
 
 **Architecture:** All DNS config lives in SQLite `State` and renders deterministically to `/etc/unbound/*`, `/etc/tproxy.conf`, `/etc/client_set{,6}`, and `bloomfilter.conf`. The typed helper applies privileged changes and verifies kernel/runtime state (nftables table/sets, TProxy rules and routing table 100, listening control). Startup-only options (bloomfilter, transparency flags, RPZ/cache) require restart confirmation and roll back on failure.
 
-**Spec:** `docs/superpowers/specs/2026-11-26-trustng-dnsku-control-plane-design.md` (§8.2–§8.3, §8.6, §8.10–§8.12, §9–§11, §15)
-**Master roadmap:** `docs/superpowers/plans/2026-12-22-dnsku-v2-master-roadmap.md`
+**Spec:** `docs/superpowers/specs/2026-11-26-yasuradns-control-plane-design.md` (§8.2–§8.3, §8.6, §8.10–§8.12, §9–§11, §15)
+**Master roadmap:** `docs/superpowers/plans/2026-12-22-yasuradns-v2-master-roadmap.md`
 **Depends on:** M1 (pipeline/helper/UI), M2 (patched engine support/supervision), M3 (CDB/trust state).
 
 ## Scope
@@ -16,7 +16,7 @@ M4 owns client ACL + nftables verification, forwarder/resolver/hosts, options, S
 
 ## Review Focus
 
-1. nftables apply is only successful after kernel state shows `trustng_dns` table/sets with loopback + operator IP allowed; failure is a failed apply.
+1. nftables apply is only successful after kernel state shows `yasuradns_dns` table/sets with loopback + operator IP allowed; failure is a failed apply.
 2. TProxy has a real `/etc/tproxy.conf` equivalent (exact reference skip sets), Unbound transparent flags, and persisted fwmark `0x1` lookup table 100 routes for IPv4 and IPv6; disable cleans up; validate with `nft -c`.
 3. Bloomfilter changes are startup-only, warn about 2× `bloomfilter-size` RAM, require restart confirmation, health-check and rollback.
 4. SafeSearch is not inert: RPZ is generated/validated; unsupported zone disables toggle instead of lying.
@@ -35,7 +35,7 @@ internal/helper/ops_tproxy.go          # tproxy.* / routes.*
 internal/helper/ops_unbound.go         # lookup / zones list/remove
 internal/route/table100.go             # ip/ip6 rule+route planning/parse/verify
 internal/api/{clients,dns_handlers,options,tproxy,bloomfilter,inspector}_handlers.go
-systemd/dnsku-tproxy-routing.service
+systemd/yasuradns-tproxy-routing.service
 web/src/routes/{clients,forwarder,resolver,hosts,options,inspector}.tsx
 web/src/components/dns/{ClientTable,OptionSection,TProxyStatus,BloomfilterZones,InspectorVerdict}.tsx
 ```
@@ -80,14 +80,14 @@ git add internal/configstate internal/render && git commit -m "feat: render DNS 
 **Interfaces:**
 - Consumes: Task 1 client sets.
 - Produces helper ops:
-  `nft.apply` (write sets + reload/load rules, then verify), `nft.verify` (parse `nft list table inet trustng_dns` / sets and verify loopback + expected members), result `{ok, details[]}`.
+  `nft.apply` (write sets + reload/load rules, then verify), `nft.verify` (parse `nft list table inet yasuradns_dns` / sets and verify loopback + expected members), result `{ok, details[]}`.
   APIs: `GET/PUT /api/clients` with `X-Draft-Revision`, overlap detection, lockout guard metadata (`operator_ip`, `would_exclude`).
 
 - [ ] **Step 1: Write failing tests** — `TestNftApplyVerifiesKernelState` (fake `nft` success but verify missing set → error), `TestNftVerifyRequiresLoopbackAndOperator`, `TestClientOverlapDetected`, `TestLockoutConfirmationRequired` (PUT excluding operator IP without typed confirm → 409/`lockout_confirmation_required`), `TestLoopbackCannotBeRemoved`, `TestChinese...` no; `TestApplyNftFailureRollsBack`.
 
 - [ ] **Step 2: Run to fail.**
 
-- [ ] **Step 3: Implement** helper typed execs of `nft -c -f`, `nft -f`, `nft list table inet trustng_dns`, `/usr/bin/systemctl is-enabled nftables`; fail if not enabled/verified. ACL API validates CIDRs, detects overlap, enforces typed lockout confirm and always injects loopback. Installer enables `nftables.service` and applies initial rules.
+- [ ] **Step 3: Implement** helper typed execs of `nft -c -f`, `nft -f`, `nft list table inet yasuradns_dns`, `/usr/bin/systemctl is-enabled nftables`; fail if not enabled/verified. ACL API validates CIDRs, detects overlap, enforces typed lockout confirm and always injects loopback. Installer enables `nftables.service` and applies initial rules.
 
 - [ ] **Step 4: Verify** — `go test ./internal/helper ./internal/api -race`, `bash -n install.sh`.
 
@@ -167,7 +167,7 @@ git add internal web && git commit -m "feat: DNS options, SafeSearch RPZ and res
   func RenderTProxy(enabled bool, skip4, skip6 []string) ([]byte, error)
   ```
   Exact reference structure: `table inet mangle`, `set skip4` elements exactly as spec §8.11, `set skip6` elements exactly as spec §8.11, `chain prerouting { type filter hook prerouting priority mangle; policy accept; ... }` with skip returns and `udp dport 53 tproxy to :53 meta mark set 0x1 accept`, `tcp dport 53 tproxy to :53 meta mark set 0x1 accept`.
-  Helper ops `tproxy.apply` (`nft -c -f` then `nft -f`), `tproxy.verify` (`nft list table inet mangle` checks sets/mark/tproxy chain), `tproxy.cleanup` (delete table and verify absent; do not touch `trustng_dns`).
+  Helper ops `tproxy.apply` (`nft -c -f` then `nft -f`), `tproxy.verify` (`nft list table inet mangle` checks sets/mark/tproxy chain), `tproxy.cleanup` (delete table and verify absent; do not touch `yasuradns_dns`).
 
 - [ ] **Step 1: Write failing tests** — golden parse/contains every skip CIDR and rules; `nft -c` failure leaves active table unchanged; verify fails if table missing/duplicate/owner mismatch; cleanup removes only `inet mangle`; disabled state removes/omits config appropriately; helper rejects other tables/strings.
 
@@ -189,7 +189,7 @@ git add internal/render internal/helper && git commit -m "feat: TProxy nftables 
 
 **Files:**
 - Create: `internal/route/table100.go`, `internal/route/table100_test.go`
-- Create: `systemd/dnsku-tproxy-routing.service`
+- Create: `systemd/yasuradns-tproxy-routing.service`
 - Modify: `internal/helper/ops_tproxy.go` (`tproxy.routes.apply`, `tproxy.routes.verify`, `tproxy.routes.cleanup`)
 - Modify: `install.sh`, `internal/deploy/templates_test.go`
 
@@ -198,7 +198,7 @@ git add internal/render internal/helper && git commit -m "feat: TProxy nftables 
 - Produces route plan/verify with typed exec of `ip`/`ip -6`:
   - v4 rule `fwmark 0x1 lookup 100` (prefer priority 32765 if adding) + route `local default dev lo scope host table 100`.
   - v6 equivalents maintained when IPv6 in use.
-  - idempotent check/add; adoption of pre-existing manual entries recorded; cleanup removes dnsku-owned entries only; persistence unit oneshot at boot invokes `dnsku-helper tproxy-routes apply` (or helper subcommand with typed args).
+  - idempotent check/add; adoption of pre-existing manual entries recorded; cleanup removes yasuradns-owned entries only; persistence unit oneshot at boot invokes `yasuradns-helper tproxy-routes apply` (or helper subcommand with typed args).
 
 - [ ] **Step 1: Write failing tests** — planned commands for empty/partial/existing manual states; duplicate prevention; IPv6 maintain; cleanup does not delete unrelated rules/tables; verify detects missing table/rule/route; unit template test asserts oneshot, After=network-pre/network-online, ExecStart typed helper and restart behavior; install enables only when applied (M4 UI toggles).
 

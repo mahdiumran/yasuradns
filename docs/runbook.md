@@ -1,4 +1,4 @@
-# YasuraDNS Control Plane (dnsku) — Runbook
+# YasuraDNS Control Plane — Runbook
 
 Runbook ini mencakup instalasi, cutover, dan rollback control plane YasuraDNS v2
 di Debian 12. Panel PHP lama di `/var/www/manage` **tidak dihapus atau diubah**
@@ -9,14 +9,14 @@ oleh proyek ini. Panduan memakai panel ada di `docs/panduan.md`, yang tampil di 
 
 | Unit | User | Fungsi |
 |---|---|---|
-| `dnsku-helper.service` | root | Helper operasi bertipe dengan hak istimewa di `/run/dnsku/helper.sock` |
-| `dnsku.service` | `dnsku:unbound` | Web API + SPA tertanam di socket `/run/dnsku-web/web.sock` (di belakang nginx) |
-| vhost nginx `/etc/nginx/sites-available/dnsku` | — | Front end TLS di `:40443` (bawaan) |
-| vhost nginx `/etc/nginx/sites-available/dnsku-staging` | — | Listener staging di `:40444`, tidak aktif secara bawaan |
+| `yasuradns-helper.service` | root | Helper operasi bertipe dengan hak istimewa di `/run/yasuradns/helper.sock` |
+| `yasuradns.service` | `yasuradns:unbound` | Web API + SPA tertanam di socket `/run/yasuradns-web/web.sock` (di belakang nginx) |
+| vhost nginx `/etc/nginx/sites-available/yasuradns` | — | Front end TLS di `:40443` (bawaan) |
+| vhost nginx `/etc/nginx/sites-available/yasuradns-staging` | — | Listener staging di `:40444`, tidak aktif secara bawaan |
 
-Path: DB `/var/lib/dnsku/dnsku.db`; socket helper `/run/dnsku/helper.sock`;
-staging Apply `/run/dnsku/staging` (hanya root), staging blocklist
-`/var/lib/dnsku/staging`; versi `/var/lib/dnsku/versions`; Unbound
+Path: DB `/var/lib/yasuradns/yasuradns.db`; socket helper `/run/yasuradns/helper.sock`;
+staging Apply `/run/yasuradns/staging` (hanya root), staging blocklist
+`/var/lib/yasuradns/staging`; versi `/var/lib/yasuradns/versions`; Unbound
 `/etc/unbound`; CDB `/etc/unbound/db/blacklist.db` beserta
 `/etc/unbound/db/blacklist.db.prev`.
 
@@ -27,30 +27,30 @@ sudo ./install.sh   # idempoten, tanpa pertanyaan
 ```
 
 Dari `git clone`, installer mengunduh Go (versi dan checksum dipatok) ke
-`/var/cache/dnsku` lalu membangun `bin/dnsku` setiap kali dijalankan. Paket rilis
+`/var/cache/yasuradns` lalu membangun `bin/yasuradns` setiap kali dijalankan. Paket rilis
 sudah berisi binary, jadi langkah itu dilewati.
 
-`install.sh` membuat user `dnsku` (grup `unbound`) dan direktori data, membuat
-grup `dnsku-helper` (hanya berisi `dnsku`), token helper acak di
-`/etc/dnsku/helper.token` (0640 `root:dnsku-helper`) yang
-disalin ke `/run/dnsku/helper.token`, memasang binary ke `/usr/local/sbin/dnsku`,
+`install.sh` membuat user `yasuradns` (grup `unbound`) dan direktori data, membuat
+grup `yasuradns-helper` (hanya berisi `yasuradns`), token helper acak di
+`/etc/yasuradns/helper.token` (0640 `root:yasuradns-helper`) yang
+disalin ke `/run/yasuradns/helper.token`, memasang binary ke `/usr/local/sbin/yasuradns`,
 memasang dan mengaktifkan kedua unit systemd, serta menaruh template nginx di
 `/etc/nginx/sites-available/`.
 
-Sertifikat TLS: jika `/etc/nginx/ssl/trustng.crt` tidak ada atau tidak memiliki
+Sertifikat TLS: jika `/etc/nginx/ssl/yasuradns.crt` tidak ada atau tidak memiliki
 ekstensi SAN, file yang ada dicadangkan dengan stempel waktu UTC lalu dibuat
 sertifikat self-signed dengan SAN untuk hostname dan semua alamat IP lokal
 global. Sertifikat yang sudah memiliki SAN dipertahankan. Fingerprint SHA-256
 sertifikat aktif dicetak di akhir instalasi.
 
-Pada server tanpa panel lama, installer juga mengaktifkan vhost dnsku di nginx dan,
+Pada server tanpa panel lama, installer juga mengaktifkan vhost yasuradns di nginx dan,
 bila basis data belum punya akun, membuat superuser `admin` dengan kata sandi acak
 yang dicetak sekali di akhir. Bila `/var/www/manage` ada, vhost **tidak diaktifkan**
-dan akun tidak dibuat; lanjutkan dengan [Cutover](#cutover). Jika vhost dnsku yang
+dan akun tidak dibuat; lanjutkan dengan [Cutover](#cutover). Jika vhost yasuradns yang
 sudah ada berbeda dari template (misalnya disunting tangan), salinannya disimpan
-sebagai `dnsku.bak.<stempel-UTC>` sebelum ditimpa.
+sebagai `yasuradns.bak.<stempel-UTC>` sebelum ditimpa.
 
-Uji instalasi tanpa menyentuh host: `./install.sh --dir /tmp/dnsku-root`. Semua
+Uji instalasi tanpa menyentuh host: `./install.sh --dir /tmp/yasuradns-root`. Semua
 penulisan berada di bawah direktori itu, perintah berhak istimewa hanya dicetak,
 dan engine yang sudah ada di `<dir>/usr/local` wajib lolos verifikasi (mode ini
 tidak pernah membangun Unbound).
@@ -58,14 +58,14 @@ tidak pernah membangun Unbound).
 Migrasi dari panel lama (panel lama hanya dibaca, tidak diubah):
 
 ```sh
-sudo dnsku migrate --dry-run   # laporan saja, tidak menulis apa pun
-sudo dnsku migrate             # semi-otomatis: cadangkan, konfirmasi, impor ke draft
-sudo dnsku migrate --yes       # tanpa prompt, cadangan tetap dibuat
-sudo dnsku migrate --apply     # impor lalu terapkan (restart Unbound)
+sudo yasuradns migrate --dry-run   # laporan saja, tidak menulis apa pun
+sudo yasuradns migrate             # semi-otomatis: cadangkan, konfirmasi, impor ke draft
+sudo yasuradns migrate --yes       # tanpa prompt, cadangan tetap dibuat
+sudo yasuradns migrate --apply     # impor lalu terapkan (restart Unbound)
 ```
 
 Flag lain: `--report FILE` (laporan JSON ke file baru), `--backup-dir DIR`
-(bawaan `/var/backups/dnsku`), `--force` (impor ulang ke draft, abaikan
+(bawaan `/var/backups/yasuradns`), `--force` (impor ulang ke draft, abaikan
 peringatan memori). Panel web menolak menimpa `unbound.conf` lama sampai impor
 selesai; sesudahnya draft dapat diterapkan dari Maintenance atau dengan
 `--force --apply`. Impor juga bisa dijalankan dari menu **Impor** (superuser).
@@ -74,22 +74,22 @@ Akun lama diimpor nonaktif sampai kata sandinya direset.
 Izin menimpa hanya berlaku untuk `unbound.conf` yang isinya persis sama
 dengan saat impor (dicocokkan lewat sha256). Bila file itu diedit tangan
 sesudah impor, apply ditolak `unmanaged_config_present` sampai impor diulang
-(`--force`). Saat `dnsku-helper` berjalan, `migrate --apply` menerapkan lewat
+(`--force`). Saat `yasuradns-helper` berjalan, `migrate --apply` menerapkan lewat
 helper sehingga tidak bisa bertabrakan dengan apply dari panel; bila helper
-mati, migrate memegang kunci `/var/lib/dnsku/helper.lock` selama apply dan
+mati, migrate memegang kunci `/var/lib/yasuradns/helper.lock` selama apply dan
 helper baru bisa start setelah migrate selesai.
 
 ## Pembaruan panel
 
 Maintenance → **Pembaruan panel** (superuser) memeriksa rilis terbaru di GitHub.
-Jika ada versi baru, tombol **Perbarui** menjalankan `dnsku-update@<versi>.service`,
+Jika ada versi baru, tombol **Perbarui** menjalankan `yasuradns-update@<versi>.service`,
 yang bekerja berurutan:
 
 1. Mengunduh paket dan menolaknya bila tanda tangan ed25519, checksum, atau
    nomor versinya tidak cocok. Versi yang sama atau lebih lama ditolak.
 2. Berhenti tanpa mengubah apa pun bila ada job yang sedang berjalan.
 3. Menghentikan panel, lalu mencadangkan binary, unit systemd, vhost, dan
-   database ke `/var/backups/dnsku/update` (tiga cadangan terakhir disimpan).
+   database ke `/var/backups/yasuradns/update` (tiga cadangan terakhir disimpan).
 4. Menjalankan `install.sh` dari paket, lalu menunggu web dan helper menjawab
    dengan versi baru.
 5. Bila gagal, semua yang dicadangkan dipulihkan dan versi lama dinyalakan lagi.
@@ -99,30 +99,30 @@ mengganti engine Unbound yang sudah lolos verifikasi; untuk itu lihat bagian
 engine. Vhost nginx yang berubah baru aktif setelah `systemctl reload nginx`.
 
 ```sh
-journalctl -u 'dnsku-update@*' -n 200     # log lengkap pembaruan
-sudo systemctl start dnsku-update@2.1.0   # menjalankannya tanpa panel
+journalctl -u 'yasuradns-update@*' -n 200     # log lengkap pembaruan
+sudo systemctl start yasuradns-update@2.1.0   # menjalankannya tanpa panel
 ```
 
 Bila pemulihan otomatis pun gagal (misalnya listrik mati di tengah proses),
 pulihkan manual dari cadangan terbaru:
 
 ```sh
-sudo systemctl stop dnsku-metrics.timer dnsku dnsku-helper
-sudo rm -f /var/lib/dnsku/dnsku.db-wal /var/lib/dnsku/dnsku.db-shm
-sudo tar -xzpf /var/backups/dnsku/update/NAMA-CADANGAN.tar.gz -C / --strip-components=1 files
+sudo systemctl stop yasuradns-metrics.timer yasuradns yasuradns-helper
+sudo rm -f /var/lib/yasuradns/yasuradns.db-wal /var/lib/yasuradns/yasuradns.db-shm
+sudo tar -xzpf /var/backups/yasuradns/update/NAMA-CADANGAN.tar.gz -C / --strip-components=1 files
 sudo systemctl daemon-reload
-sudo systemctl start dnsku-helper dnsku dnsku-metrics.timer
+sudo systemctl start yasuradns-helper yasuradns yasuradns-metrics.timer
 ```
 
 ### Menyiapkan rilis GitHub
 
-Sekali saja, di komputer Anda. Simpan `dnsku-release.pem` di tempat aman dan
+Sekali saja, di komputer Anda. Simpan `yasuradns-release.pem` di tempat aman dan
 jangan pernah di-commit:
 
 ```sh
-openssl genpkey -algorithm ed25519 -out ~/dnsku-release.pem
-openssl pkey -in ~/dnsku-release.pem -pubout -out internal/update/release.pub
-gh secret set DNSKU_RELEASE_KEY < ~/dnsku-release.pem
+openssl genpkey -algorithm ed25519 -out ~/yasuradns-release.pem
+openssl pkey -in ~/yasuradns-release.pem -pubout -out internal/update/release.pub
+gh secret set YASURADNS_RELEASE_KEY < ~/yasuradns-release.pem
 git add internal/update/release.pub
 ```
 
@@ -138,7 +138,7 @@ Server harus dipasang pertama kali dari paket rilis; build lokal (`make build`)
 sengaja tidak bisa memperbarui diri dari panel:
 
 ```sh
-tar -xzf dnsku-v2.1.0-linux-amd64.tar.gz && sudo ./dnsku/install.sh
+tar -xzf yasuradns-v2.1.0-linux-amd64.tar.gz && sudo ./yasuradns/install.sh
 ```
 
 Orang yang menguasai akun GitHub dapat mengubah workflow dan memakai kunci di
@@ -150,8 +150,8 @@ mengakses repo ini dengan izin *Contents: Read-only*, lalu simpan di server.
 Hanya root yang membacanya; panel web tidak pernah melihatnya:
 
 ```sh
-sudo install -m 0600 /dev/null /etc/dnsku/github.token
-sudo nano /etc/dnsku/github.token
+sudo install -m 0600 /dev/null /etc/yasuradns/github.token
+sudo nano /etc/yasuradns/github.token
 ```
 
 ## Cutover
@@ -159,8 +159,8 @@ sudo nano /etc/dnsku/github.token
 1. Periksa layanan:
 
    ```sh
-   systemctl status dnsku-helper.service dnsku.service
-   curl -fsS --unix-socket /run/dnsku-web/web.sock http://dnsku/login >/dev/null
+   systemctl status yasuradns-helper.service yasuradns.service
+   curl -fsS --unix-socket /run/yasuradns-web/web.sock http://yasuradns/login >/dev/null
    ```
 
 2. Periksa konfigurasi nginx:
@@ -169,7 +169,7 @@ sudo nano /etc/dnsku/github.token
    sudo nginx -t
    ```
 
-3. (Staging, opsional) Aktifkan `dnsku-staging` di `:40444`, reload nginx, lalu
+3. (Staging, opsional) Aktifkan `yasuradns-staging` di `:40444`, reload nginx, lalu
    uji `https://<host>:40444/`. Hapus link-nya setelah selesai.
 
 4. Aktifkan vhost cutover di `:40443` dalam jendela pemeliharaan singkat.
@@ -180,14 +180,14 @@ sudo nano /etc/dnsku/github.token
 
    ```sh
    sudo cp -a /etc/nginx/sites-enabled/trustng /root/trustng-vhost.pre-cutover &&
-     sudo rm -f /etc/nginx/sites-enabled/trustng /etc/nginx/sites-enabled/dnsku-staging
-   sudo ln -sf /etc/nginx/sites-available/dnsku /etc/nginx/sites-enabled/dnsku
+     sudo rm -f /etc/nginx/sites-enabled/trustng /etc/nginx/sites-enabled/yasuradns-staging
+   sudo ln -sf /etc/nginx/sites-available/yasuradns /etc/nginx/sites-enabled/yasuradns
    sudo nginx -t && sudo systemctl reload nginx
    # setelah login, penerapan, dan probe DNS berhasil:
    sudo systemctl disable --now update-blocklist.timer trustng-metrics.timer php8.2-fpm
    ```
 
-   Belum ada timer blocklist milik dnsku: setelah `update-blocklist.timer`
+   Belum ada timer blocklist milik yasuradns: setelah `update-blocklist.timer`
    dinonaktifkan, jalankan *Update Blacklist* dari UI secara berkala.
 
 5. Buat superuser pertama dari konsol server (lihat "Superuser pertama dan
@@ -198,9 +198,9 @@ sudo nano /etc/dnsku/github.token
 
    ```sh
    sudo systemctl is-enabled nftables.service
-   sudo nft list table inet trustng_dns
-   sudo nft list set inet trustng_dns client4
-   sudo nft list set inet trustng_dns client6
+   sudo nft list table inet yasuradns_dns
+   sudo nft list set inet yasuradns_dns client4
+   sudo nft list set inet yasuradns_dns client6
    ```
 
    ACL dimuat sejak penerapan pertama: selama daftar **Clients** kosong, hanya
@@ -242,9 +242,9 @@ sebelumnya bila gagal. Periksa job penerapan dan event terbaru sebelum mencoba
 lagi:
 
 ```sh
-sudo sqlite3 /var/lib/dnsku/dnsku.db \
+sudo sqlite3 /var/lib/yasuradns/yasuradns.db \
   "select id,status,created_at from jobs order by id desc limit 10;"
-sudo sqlite3 /var/lib/dnsku/dnsku.db \
+sudo sqlite3 /var/lib/yasuradns/yasuradns.db \
   "select ts,kind,severity,title,detail_json from events where kind='unbound_crash' order by id desc limit 5;"
 ```
 
@@ -269,18 +269,18 @@ ip rule show
 ip route show table 100
 ip -6 rule show
 ip -6 route show table 100
-systemctl status dnsku-tproxy-routing.service
+systemctl status yasuradns-tproxy-routing.service
 ```
 
-`dnsku-tproxy-routing.service` adalah pemanggilan helper bertipe sekali jalan
+`yasuradns-tproxy-routing.service` adalah pemanggilan helper bertipe sekali jalan
 (oneshot) agar bertahan setelah boot; unit ini tidak menjalankan perintah shell.
 Rule/route tabel 100 manual yang sudah ada dan cocok akan diadopsi dan dicatat
-sebagai bukan milik dnsku. Pembersihan hanya menghapus entri yang tercatat
-milik dnsku dan tidak pernah menghapus route hasil adopsi/manual atau tabel
+sebagai bukan milik yasuradns. Pembersihan hanya menghapus entri yang tercatat
+milik yasuradns dan tidak pernah menghapus route hasil adopsi/manual atau tabel
 nftables lain. Jika status melaporkan drift, bandingkan isi tabel dan keluaran
 rule/route di atas sebelum mengubah status secara manual; sebisa mungkin
 terapkan ulang lewat panel agar kepemilikan tetap benar. Menonaktifkan TProxy
-membersihkan tabel nft terkelola dan entri policy routing milik dnsku, lalu
+membersihkan tabel nft terkelola dan entri policy routing milik yasuradns, lalu
 memverifikasi bahwa semuanya sudah hilang.
 
 ## Opsi dan zona bloomfilter
@@ -329,23 +329,23 @@ mencabut sesi langsung membatalkan sesi pengguna tersebut.
 Logout, ganti kata sandi, 2FA, dan sesi milik sendiri tersedia untuk semua peran.
 
 Isi `panel-custom.conf` hanya diterima bila berasal dari impor yang dijalankan di
-server ini; sidik jarinya dicatat di `/etc/dnsku/panel-custom.sha256`. Penolakan
+server ini; sidik jarinya dicatat di `/etc/yasuradns/panel-custom.sha256`. Penolakan
 muncul sebagai `custom_conf_unapproved`: jalankan impor ulang, atau pulihkan
-`/etc/dnsku` dari cadangan.
+`/etc/yasuradns` dari cadangan.
 
 ### Superuser pertama dan pemulihan akun
 
 Instalasi tidak membuat akun apa pun. Buat superuser pertama dari konsol server:
 
 ```sh
-sudo -u dnsku dnsku admin set-password --username admin
+sudo -u yasuradns yasuradns admin set-password --username admin
 ```
 
 Kata sandi (minimal 12 karakter) diketik dua kali tanpa ditampilkan, atau dibaca
 satu baris dari stdin. Perintah yang sama memulihkan akun yang terkunci: kata
 sandi diganti, akun diaktifkan dan dijadikan superuser, sesinya dicabut, dan
 semua lockout login dibersihkan. Tambahkan `--disable-2fa` bila perangkat TOTP
-hilang. Basis data harus sudah ada (start `dnsku.service` lebih dulu).
+hilang. Basis data harus sudah ada (start `yasuradns.service` lebih dulu).
 
 ### Autentikasi dua faktor (TOTP)
 
@@ -367,7 +367,7 @@ hilang. Basis data harus sudah ada (start `dnsku.service` lebih dulu).
   dihentikan):
 
   ```sh
-  sudo sqlite3 /var/lib/dnsku/dnsku.db \
+  sudo sqlite3 /var/lib/yasuradns/yasuradns.db \
     "UPDATE users SET totp_enabled=0, totp_secret_enc=NULL WHERE username='NAME';
      DELETE FROM recovery_codes WHERE user_id=(SELECT id FROM users WHERE username='NAME');"
   ```
@@ -376,7 +376,7 @@ hilang. Basis data harus sudah ada (start `dnsku.service` lebih dulu).
   juga dapat mereset kata sandi pengguna lain (halaman Pengguna) tetapi tidak
   dapat menonaktifkan 2FA pengguna tersebut.
 - Secret TOTP dienkripsi saat disimpan dengan kunci AES di `secret.key`, yang
-  berada di sebelah database (`/var/lib/dnsku/secret.key`, dibuat otomatis saat
+  berada di sebelah database (`/var/lib/yasuradns/secret.key`, dibuat otomatis saat
   start pertama). **Cadangkan bersama database.** Jika hilang atau diganti,
   semua secret TOTP yang terdaftar tidak dapat didekripsi dan 2FA semua
   pengguna harus dihapus dengan SQL di atas. Jangan commit atau bagikan file ini.
@@ -389,18 +389,18 @@ hilang. Basis data harus sudah ada (start `dnsku.service` lebih dulu).
   `security.lockout.unlock`) dan **Whitelist** menambahkan IP ke whitelist
   fail2ban.
 - Jail SSH fail2ban: pengaturan (aktif, bantime, findtime, maxretry) dan
-  whitelist ditulis ke `/etc/fail2ban/jail.d/dnsku.local` (`ignoreip` berisi
+  whitelist ditulis ke `/etc/fail2ban/jail.d/yasuradns.local` (`ignoreip` berisi
   loopback ditambah whitelist). Helper memvalidasi, menulis, me-reload, dan
   membaca kembali nilai yang aktif; jika ada kegagalan, file sebelumnya
   dipulihkan (atau file baru dihapus) dan di-reload, lalu panel melaporkan
   galatnya. IP yang diblokir dapat di-unban dari daftar.
 - Installer memasang `fail2ban` dan mengarahkan jail sshd ke jurnal systemd
-  (`/etc/fail2ban/jail.d/dnsku-backend.conf`). Jika paketnya dihapus, bagian ini menampilkan "fail2ban tidak
+  (`/etc/fail2ban/jail.d/yasuradns-backend.conf`). Jika paketnya dihapus, bagian ini menampilkan "fail2ban tidak
   terpasang" dan form pengaturan dinonaktifkan; tidak ada yang ditulis. Pasang
   paketnya (`apt install fail2ban`) lalu muat ulang halaman. Jika terpasang
   tetapi jail sshd tidak aktif, daftar akan menyebutkannya; aktifkan lewat form
   pengaturan.
-- Rollback manual: hapus `/etc/fail2ban/jail.d/dnsku.local` lalu
+- Rollback manual: hapus `/etc/fail2ban/jail.d/yasuradns.local` lalu
   `systemctl reload fail2ban`.
 
 ### Mengubah port web dan SSH
@@ -410,23 +410,23 @@ hilang. Basis data harus sudah ada (start `dnsku.service` lebih dulu).
    keduanya valid.
 2. Port harus 1024–65535 (SSH juga boleh memakai 22), bukan 53, dan belum
    dipakai listening. Perubahan port web hanya ditawarkan bila vhost nginx
-   dnsku ada.
-3. Helper hanya menyunting file milik dnsku: vhost nginx
-   (`/etc/nginx/sites-available/dnsku`, `listen`) atau drop-in sshd
-   `/etc/ssh/sshd_config.d/dnsku-port.conf`. Helper menjalankan `nginx -t` /
+   yasuradns ada.
+3. Helper hanya menyunting file milik yasuradns: vhost nginx
+   (`/etc/nginx/sites-available/yasuradns`, `listen`) atau drop-in sshd
+   `/etc/ssh/sshd_config.d/yasuradns-port.conf`. Helper menjalankan `nginx -t` /
    `sshd -t`, me-reload, lalu memverifikasi lewat `ss` bahwa port baru sudah
    listening. Jika ada langkah yang gagal, file sebelumnya dipulihkan dan
    layanan di-reload lagi; API mengembalikan galat dan baris audit mencatat
    `failure`.
 4. Setelah port web berubah, panel mengalihkan ke URL baru; alamat lama tidak
    berlaku lagi. Untuk SSH, port lama tetap terbuka jika didefinisikan di
-   `/etc/ssh/sshd_config` utama (hanya drop-in dnsku yang dikelola) — buka
+   `/etc/ssh/sshd_config` utama (hanya drop-in yasuradns yang dikelola) — buka
    firewall untuk port baru sebelum menutup sesi Anda.
 5. `install.sh` mempertahankan port web yang diubah lewat panel saat instalasi
    ulang (membaca `listen` dari vhost yang ada dan memakainya kembali, bukan
    mengembalikan ke 40443).
 6. Rollback manual: kembalikan port `listen` di vhost atau hapus
-   `dnsku-port.conf`, lalu `nginx -t && systemctl reload nginx` /
+   `yasuradns-port.conf`, lalu `nginx -t && systemctl reload nginx` /
    `sshd -t && systemctl reload ssh`.
 
 ### Aksi maintenance
@@ -477,27 +477,27 @@ bersama tidak pernah terkunci.
 
 ## Rotasi token helper
 
-Proses web membaca `/run/dnsku/helper.token`; helper memverifikasinya bersama
-UID peer. Untuk merotasi, ganti `/etc/dnsku/helper.token` lalu restart
-`dnsku-helper.service` kemudian `dnsku.service`. Unit helper menyalin token
+Proses web membaca `/run/yasuradns/helper.token`; helper memverifikasinya bersama
+UID peer. Untuk merotasi, ganti `/etc/yasuradns/helper.token` lalu restart
+`yasuradns-helper.service` kemudian `yasuradns.service`. Unit helper menyalin token
 persisten ke direktori runtime setiap kali start.
 
-Akses helper: socket `/run/dnsku/helper.sock` dimiliki `root:dnsku-helper`
-(0660) dan helper hanya menerima UID root dan user `dnsku`
-(`--client-user dnsku --socket-group dnsku-helper`). Grup `unbound` sengaja
+Akses helper: socket `/run/yasuradns/helper.sock` dimiliki `root:yasuradns-helper`
+(0660) dan helper hanya menerima UID root dan user `yasuradns`
+(`--client-user yasuradns --socket-group yasuradns-helper`). Grup `unbound` sengaja
 tidak dipakai karena daemon Unbound juga berjalan di grup itu. Path file CDB
 dan staging dari pemanggil harus berada di bawah `/etc/unbound/db/` atau
-`/var/lib/dnsku/` dan tidak boleh melalui symlink; selain itu ditolak
+`/var/lib/yasuradns/` dan tidak boleh melalui symlink; selain itu ditolak
 `bad_request`. Path tujuan Apply selalu ditentukan helper, bukan pemanggil. Instalasi lama: jalankan
 ulang `install.sh` agar grup dibuat dan token dipindah ke grup baru, lalu
-restart `dnsku-helper.service` kemudian `dnsku.service`.
+restart `yasuradns-helper.service` kemudian `yasuradns.service`.
 
-Akses web: `dnsku.service` mendengarkan di socket `/run/dnsku-web/web.sock`
+Akses web: `yasuradns.service` mendengarkan di socket `/run/yasuradns-web/web.sock`
 (bukan TCP 8090). Alamat klien dari `X-Forwarded-For` hanya dipercaya bila
 penghubungnya root atau `www-data` (nginx), jadi pengguna lokal tidak bisa
 memalsukan IP untuk menghindari lockout. Saat upgrade, `install.sh` merender
 ulang vhost nginx ke socket ini (vhost lama dicadangkan `.bak.*`); jalankan
-`nginx -t` lalu reload nginx bersamaan dengan restart `dnsku.service`.
+`nginx -t` lalu reload nginx bersamaan dengan restart `yasuradns.service`.
 
 ## Rollback
 
@@ -506,29 +506,29 @@ ulang vhost nginx ke socket ini (vhost lama dicadangkan `.bak.*`); jalankan
   lewat pipeline penerapan berbasis helper. Penerapan yang gagal memulihkan
   snapshot dan mencatat job sebagai `Gagal (dikembalikan)`.
 - **Rollback cutover:** kembalikan vhost lama dari cadangan pra-cutover,
-  aktifkan lagi timer dan PHP-FPM lama, lalu hentikan dnsku. `/var/www/manage`,
+  aktifkan lagi timer dan PHP-FPM lama, lalu hentikan yasuradns. `/var/www/manage`,
   `/var/lib/trustng-auth`, dan snapshot `/etc/unbound` tidak pernah dihapus.
 
   ```sh
-  sudo rm -f /etc/nginx/sites-enabled/dnsku /etc/nginx/sites-enabled/dnsku-staging
+  sudo rm -f /etc/nginx/sites-enabled/yasuradns /etc/nginx/sites-enabled/yasuradns-staging
   sudo cp -a /root/trustng-vhost.pre-cutover /etc/nginx/sites-enabled/trustng
   sudo systemctl enable --now php8.2-fpm update-blocklist.timer trustng-metrics.timer
   sudo nginx -t && sudo systemctl reload nginx
-  sudo systemctl disable --now dnsku-metrics.timer dnsku.service dnsku-helper.service
+  sudo systemctl disable --now yasuradns-metrics.timer yasuradns.service yasuradns-helper.service
   ```
-- **Rollback layanan:** hentikan dan nonaktifkan `dnsku.service` dan
-  `dnsku-helper.service`; `/var/lib/dnsku/dnsku.db` dan versi-versinya tetap ada
-  untuk diperiksa. Pulihkan `/etc/unbound` dari `/var/lib/dnsku/versions` atau
+- **Rollback layanan:** hentikan dan nonaktifkan `yasuradns.service` dan
+  `yasuradns-helper.service`; `/var/lib/yasuradns/yasuradns.db` dan versi-versinya tetap ada
+  untuk diperiksa. Pulihkan `/etc/unbound` dari `/var/lib/yasuradns/versions` atau
   cadangan jika file terkelola sudah sempat diterapkan.
 
-- **Rollback migrasi:** setelah `dnsku migrate` diterapkan, kembalikan
+- **Rollback migrasi:** setelah `yasuradns migrate` diterapkan, kembalikan
   konfigurasi lama dari cadangan yang disebut di akhir keluaran perintah itu,
   lalu bersihkan firewall buatan panel baru:
 
   ```sh
-  sudo systemctl disable --now dnsku-metrics.timer dnsku dnsku-helper dnsku-tproxy-routing
-  sudo tar -xzpf /var/backups/dnsku/dnsku-backup-….tar.gz -C / --strip-components=1 files/etc
-  sudo nft delete table inet trustng_dns
+  sudo systemctl disable --now yasuradns-metrics.timer yasuradns yasuradns-helper yasuradns-tproxy-routing
+  sudo tar -xzpf /var/backups/yasuradns/yasuradns-backup-….tar.gz -C / --strip-components=1 files/etc
+  sudo nft delete table inet yasuradns_dns
   sudo nft delete table inet mangle                    # hanya bila TProxy aktif
   sudo ip rule del fwmark 0x1 lookup 100
   sudo ip -6 rule del fwmark 0x1 lookup 100
@@ -544,8 +544,8 @@ Status blocklist tersebar di:
 
 | Path | Fungsi |
 |---|---|
-| `/var/lib/dnsku/blocklist/source.norm` | Snapshot ternormalisasi dari fetch upstream terakhir yang berhasil |
-| `/var/lib/dnsku/staging/blocklist/` | `blacklist.db.new`, `trust.txt`, dan `trust.count` yang di-staging sebelum swap |
+| `/var/lib/yasuradns/blocklist/source.norm` | Snapshot ternormalisasi dari fetch upstream terakhir yang berhasil |
+| `/var/lib/yasuradns/staging/blocklist/` | `blacklist.db.new`, `trust.txt`, dan `trust.count` yang di-staging sebelum swap |
 | `/etc/unbound/db/blacklist.db` | CDB aktif yang dipakai `filter-database` Unbound |
 | `/etc/unbound/db/blacklist.db.prev` | CDB aktif sebelumnya yang disimpan untuk rollback (satu generasi secara bawaan) |
 | `/etc/unbound/db/trust.txt` | Daftar domain tepercaya terurut yang diekspor oleh build |
@@ -555,7 +555,8 @@ Status blocklist tersebar di:
 menjalankan operasi bertipe `blocklist.update`. Fetch penuh memeriksa sumber
 HTTPS yang ada di allowlist, menormalisasi entri, dan menulis `source.norm`;
 rebuild lokal saja (`{"fetch": false}`) memakai ulang `source.norm` yang
-tersimpan ditambah blacklist manual saat ini tanpa fetch ulang. Pipeline
+tersimpan ditambah blacklist manual saat ini tanpa fetch ulang. Rebuild lokal
+berjalan otomatis setelah Terapkan bila blacklist manual berubah. Pipeline
 memvalidasi daftar gabungan sebelum build: minimal 1.000 domain, minimal
 100.000 byte, bukan halaman HTML/galat, dan tidak menyusut lebih dari 20%
 dibanding jumlah aktif sebelumnya. CDB staging dibangun dan divalidasi lebih
@@ -571,8 +572,8 @@ disimpan, dan build staging dapat ada bersamaan selama update, jadi periksa
 ruang kosong sebelum build manual:
 
 ```sh
-ls -lh /etc/unbound/db/blacklist.db* /var/lib/dnsku/staging/blocklist/ 2>/dev/null
-df -h /etc/unbound /var/lib/dnsku
+ls -lh /etc/unbound/db/blacklist.db* /var/lib/yasuradns/staging/blocklist/ 2>/dev/null
+df -h /etc/unbound /var/lib/yasuradns
 ```
 
 Secara bawaan hanya satu CDB sebelumnya yang disimpan; jangan memangkas lebih
@@ -584,9 +585,9 @@ dari generasi itu selama rollback mungkin masih diperlukan.
 Periksa kegagalan terbaru dan buktinya:
 
 ```sh
-sudo sqlite3 /var/lib/dnsku/dnsku.db \
+sudo sqlite3 /var/lib/yasuradns/yasuradns.db \
   "select id,status,health,source_count,domain_count,prev_count,build_ms,started_at,finished_at from blocklist_runs order by id desc limit 10;"
-sudo sqlite3 /var/lib/dnsku/dnsku.db \
+sudo sqlite3 /var/lib/yasuradns/yasuradns.db \
   "select ts,kind,severity,title,detail_json from events where kind like 'blocklist%' order by id desc limit 10;"
 ```
 
@@ -609,13 +610,13 @@ Jangan hapus `blacklist.db.prev` sampai build yang dipulihkan dipastikan sehat.
 ## Diagnostik
 
 ```sh
-journalctl -u dnsku-helper.service -u dnsku.service -f
-sudo sqlite3 /var/lib/dnsku/dnsku.db 'select id,status,created_at from jobs order by id desc limit 10;'
-sudo sqlite3 /var/lib/dnsku/dnsku.db 'select ts,actor_id,action,result,summary from audit order by id desc limit 20;'
+journalctl -u yasuradns-helper.service -u yasuradns.service -f
+sudo sqlite3 /var/lib/yasuradns/yasuradns.db 'select id,status,created_at from jobs order by id desc limit 10;'
+sudo sqlite3 /var/lib/yasuradns/yasuradns.db 'select ts,actor_id,action,result,summary from audit order by id desc limit 20;'
 ```
 
 Protokol socket helper: satu frame JSON per baris lewat
-`/run/dnsku/helper.sock`, enum `op` tertutup, pemeriksaan token + UID peer,
+`/run/yasuradns/helper.sock`, enum `op` tertutup, pemeriksaan token + UID peer,
 serta frame streaming `step`/`log`/`result`/`error`. String perintah shell
 tidak pernah diterima.
 
@@ -623,7 +624,7 @@ tidak pernah diterima.
 
 `scripts/smoke/onbox.sh` hanya membaca: status layanan, `/api/health` lokal
 dan lewat nginx, `unbound-checkconf`, resolusi DNS, CDB blocklist, ruleset
-nftables, path legacy yang harus tetap ada, dan `dnsku migrate --dry-run`.
+nftables, path legacy yang harus tetap ada, dan `yasuradns migrate --dry-run`.
 Skrip ini tidak me-restart, menulis, atau menghapus apa pun. Langkah yang
 mengubah state (reboot, kill Unbound, ganti port, rollback) dicetak sebagai
 checklist manual untuk jendela maintenance.
@@ -656,7 +657,7 @@ oleh `install.sh` bila engine perlu dibangun). Tarball rilis sudah berisi source
 parser/lexer hasil generate; kedua patch memperbaruinya.
 
 ```sh
-./build-unbound.sh --work /tmp/dnsku-unbound-build --out /tmp/unbound-out
+./build-unbound.sh --work /tmp/yasuradns-unbound-build --out /tmp/unbound-out
 ./scripts/unbound/verify-engine.sh /tmp/unbound-out
 sudo ./build-unbound.sh --install
 ```
@@ -668,7 +669,7 @@ mengonfigurasi dan membangun Unbound, menjalankan smoke check `unbound-checkconf
 untuk `filter-database:` dan keempat direktif `bloomfilter-*`, menyalin binary
 hasil build ke `--out`, dan baru setelah itu boleh memasang. Dengan `--install`
 skrip ini mencadangkan `/usr/local/sbin/unbound*` yang ada ke
-`/usr/local/lib/dnsku/unbound.prev/`, mengganti `unbound`, `unbound-checkconf`,
+`/usr/local/lib/yasuradns/unbound.prev/`, mengganti `unbound`, `unbound-checkconf`,
 dan `unbound-control` secara atomik, lalu memverifikasi prefix yang terpasang
 sekali lagi. Build atau verifikasi yang gagal tidak pernah menimpa binary yang
 terpasang.
@@ -679,8 +680,8 @@ jika tidak ada atau tidak didukung, skrip memanggil
 
 ### Drop-in supervisi
 
-`systemd/unbound-dnsku.conf` dipasang sebagai
-`/etc/systemd/system/unbound.service.d/10-dnsku.conf`:
+`systemd/unbound-yasuradns.conf` dipasang sebagai
+`/etc/systemd/system/unbound.service.d/10-yasuradns.conf`:
 
 - `Restart=always`, `RestartSec=2`
 - `StartLimitIntervalSec=60`, `StartLimitBurst=5`
@@ -716,7 +717,7 @@ tetap tersimpan walaupun journal kosong/tidak tersedia.
 Periksa bukti:
 
 ```sh
-sudo sqlite3 /var/lib/dnsku/dnsku.db \
+sudo sqlite3 /var/lib/yasuradns/yasuradns.db \
   "select ts,severity,title,detail_json from events where kind='unbound_crash' order by id desc limit 5;"
 sudo journalctl -u unbound -n 50 --no-pager
 ```
@@ -734,7 +735,7 @@ isinya harus milik root dan tidak dapat ditulis pengguna lain)
 memvalidasi direktori kandidat yang berisi `unbound`, `unbound-checkconf`, dan
 `unbound-control` yang dapat dieksekusi dengan probe checkconf yang sama sebelum
 menyentuh set yang terpasang. Jika berhasil, binary saat ini dicadangkan ke
-`/usr/local/lib/dnsku/unbound.prev/`, dipasang secara atomik dengan fsync,
+`/usr/local/lib/yasuradns/unbound.prev/`, dipasang secara atomik dengan fsync,
 `unbound` di-restart lewat `/usr/bin/systemctl restart unbound`, lalu binary
 terpasang dan supervisinya diperiksa. Jika verifikasi pemasangan, restart, atau
 pemeriksaan kesehatan gagal, binary sebelumnya dipulihkan, Unbound di-restart
@@ -745,20 +746,20 @@ Rollback manual (jika helper tidak tersedia):
 
 ```sh
 sudo systemctl stop unbound
-sudo install -m 0755 /usr/local/lib/dnsku/unbound.prev/unbound /usr/local/sbin/unbound
-sudo install -m 0755 /usr/local/lib/dnsku/unbound.prev/unbound-checkconf /usr/local/sbin/unbound-checkconf
-sudo install -m 0755 /usr/local/lib/dnsku/unbound.prev/unbound-control /usr/local/sbin/unbound-control
+sudo install -m 0755 /usr/local/lib/yasuradns/unbound.prev/unbound /usr/local/sbin/unbound
+sudo install -m 0755 /usr/local/lib/yasuradns/unbound.prev/unbound-checkconf /usr/local/sbin/unbound-checkconf
+sudo install -m 0755 /usr/local/lib/yasuradns/unbound.prev/unbound-control /usr/local/sbin/unbound-control
 sudo systemctl start unbound
-sudo ./dnsku/scripts/unbound/verify-engine.sh /usr/local   # dari folder paket rilis
+sudo ./yasuradns/scripts/unbound/verify-engine.sh /usr/local   # dari folder paket rilis
 ```
 
 ## Sampler metrik, retensi, dan API statistik (M6)
 
-- `dnsku-metrics.timer` berjalan setiap menit (`OnCalendar=*:0/1`, `Persistent=true`) dan menjalankan `dnsku sampler`
-  (`dnsku-metrics.service`, oneshot, user `dnsku`, grup `unbound`). Sampler membaca `unbound-control stats_noreset`
+- `yasuradns-metrics.timer` berjalan setiap menit (`OnCalendar=*:0/1`, `Persistent=true`) dan menjalankan `yasuradns sampler`
+  (`yasuradns-metrics.service`, oneshot, user `yasuradns`, grup `unbound`). Sampler membaca `unbound-control stats_noreset`
   lewat op bertipe `stats.dump` milik helper, menyimpan **delta** per menit di `metrics_samples`, lalu menghitung ulang
-  rollup untuk 2 jam terakhir dan memangkas data lama. Periksa: `systemctl list-timers dnsku-metrics.timer`,
-  `journalctl -u dnsku-metrics.service -n 20`, `/usr/local/sbin/dnsku sampler --dry-run`.
+  rollup untuk 2 jam terakhir dan memangkas data lama. Periksa: `systemctl list-timers yasuradns-metrics.timer`,
+  `journalctl -u yasuradns-metrics.service -n 20`, `/usr/local/sbin/yasuradns sampler --dry-run`.
 - Retensi (pemakaian disk terbatas): mentah 7 hari (<= 10.080 baris), rollup 1 menit 30 hari (<= 43.200), rollup 1 jam
   1 tahun (<= 8.760).
 - Aturan rollup: counter dijumlahkan; p50 dibobot per query; p95/p99 diambil maksimum (batas atas); klien live diambil
@@ -778,7 +779,7 @@ sudo ./dnsku/scripts/unbound/verify-engine.sh /usr/local   # dari folder paket r
 - Reset statistik (`POST /api/stats/reset`, noc/superuser, frasa ketik `RESET STATISTIK`) menjalankan
   `unbound-control flush_stats` dan tetap menyimpan riwayat. Dengan `"history": true` (khusus superuser) semua
   sampel dan rollup grafik juga dihapus; tindakan ini tidak dapat dibatalkan, jadi ekspor CSV dulu bila perlu.
-- Grafik dnsku tidak memakai Munin dan `install.sh` tidak memasangnya.
+- Grafik yasuradns tidak memakai Munin dan `install.sh` tidak memasangnya.
 
 ### Layar pemantauan (UI M6)
 
@@ -806,7 +807,7 @@ sudo ./dnsku/scripts/unbound/verify-engine.sh /usr/local   # dari folder paket r
 
 Log query DNS **nonaktif secara bawaan** untuk menghemat disk (Opsi → *Log query DNS*, memerlukan restart Unbound;
 kunci pengaturannya tetap `query_streaming_enabled`). Saat aktif, Unbound
-mencatat **satu baris per query** ke `/var/log/dnsku-queries.log` (dibuat lebih dulu oleh installer, dimiliki
+mencatat **satu baris per query** ke `/var/log/yasuradns-queries.log` (dibuat lebih dulu oleh installer, dimiliki
 `unbound`), artinya satu penulisan disk per query; pada resolver yang sibuk ini berarti I/O dan pertumbuhan log yang
 signifikan. Ukuran file dibatasi 32 MiB: helper memeriksanya tiap menit dan mengosongkannya bila melewati batas,
 baik halaman Permintaan dibuka maupun tidak. Biarkan nonaktif kecuali sedang debugging. UI tidak pernah mengarang baris: saat nonaktif, UI menampilkan penjelasan dan tautan ke Opsi; saat aktif,

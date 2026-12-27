@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"dnsku/internal/apply"
-	"dnsku/internal/render"
+	"yasuradns/internal/apply"
+	"yasuradns/internal/render"
 )
 
 type portEnv struct {
@@ -114,7 +114,7 @@ func TestPortApplySSH(t *testing.T) {
 	if !strings.Contains(read(t, paths.SSHPortDropin()), "Port 2222") {
 		t.Fatal("dropin")
 	}
-	// Second change: old port was dnsku-owned, so it must be closed now.
+	// Second change: old port was yasuradns-owned, so it must be closed now.
 	res, err = s.portApply(context.Background(), PortApplyInput{Kind: "ssh", Port: 2200})
 	st, _ := s.portStatus(context.Background())
 	if err != nil || !res.OK || res.OldStillOpen || res.OldPort != 2222 || st.SSH != 2200 || !st.SSHManaged {

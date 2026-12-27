@@ -7,10 +7,10 @@ import (
 	"path/filepath"
 	"regexp"
 
-	"dnsku/internal/audit"
-	"dnsku/internal/backup"
-	"dnsku/internal/engine"
-	"dnsku/internal/legacyimport"
+	"yasuradns/internal/audit"
+	"yasuradns/internal/backup"
+	"yasuradns/internal/engine"
+	"yasuradns/internal/legacyimport"
 )
 
 // MigrationDeps fixes every path on the helper side: callers of the import and
@@ -19,7 +19,7 @@ type MigrationDeps struct {
 	Scan        legacyimport.ScanOptions
 	BackupPaths []string
 	BackupDir   string
-	SQLite      []string // dnsku databases; snapshotted on backup, skipped on restore
+	SQLite      []string // yasuradns databases; snapshotted on backup, skipped on restore
 }
 
 type ImportScanOutput struct {
@@ -184,7 +184,7 @@ func (s *server) backupRestore(ctx context.Context, in BackupRestoreInput) (back
 	if in.Confirm != backup.RestoreConfirm {
 		return backup.RestoreResult{}, &RemoteError{Code: "confirmation_required", Message: "ketik " + backup.RestoreConfirm}
 	}
-	// The running services hold the dnsku database open.
+	// The running services hold the yasuradns database open.
 	res, err := backup.Restore(ctx, filepath.Join(m.BackupDir, in.Name), backup.RestoreOptions{Confirm: in.Confirm, Allowed: m.BackupPaths, Skip: m.SQLite})
 	s.auditBackup(ctx, "backup.restore", in.Name, in.IP, in.ActorID, err)
 	if err != nil {

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"dnsku/internal/audit"
+	"yasuradns/internal/audit"
 )
 
 func TestParseQueryLine(t *testing.T) {
@@ -31,7 +31,7 @@ func enableStreaming(t *testing.T, e *testEnv) string {
 	if job := e.waitJob(t, env["data"].(map[string]any)["job_id"].(string)); job["status"] != "succeeded" {
 		t.Fatalf("apply %v", job)
 	}
-	p := filepath.Join(e.root, "var/log/dnsku-queries.log")
+	p := filepath.Join(e.root, "var/log/yasuradns-queries.log")
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +74,7 @@ func TestRequestsStreamDisabledThenEnabled(t *testing.T) {
 	}
 
 	p := enableStreaming(t, e)
-	if b, _ := os.ReadFile(filepath.Join(e.root, "etc/unbound/unbound.conf")); !strings.Contains(string(b), "log-queries: yes") || !strings.Contains(string(b), "dnsku-queries.log") {
+	if b, _ := os.ReadFile(filepath.Join(e.root, "etc/unbound/unbound.conf")); !strings.Contains(string(b), "log-queries: yes") || !strings.Contains(string(b), "yasuradns-queries.log") {
 		t.Fatalf("log-queries not rendered into applied config")
 	}
 	ctx2, cancel2 := context.WithCancel(context.Background())

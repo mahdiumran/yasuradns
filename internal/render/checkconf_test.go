@@ -7,7 +7,7 @@ import (
 	"regexp"
 	"testing"
 
-	"dnsku/internal/configstate"
+	"yasuradns/internal/configstate"
 )
 
 // Validates the full rendered config set with the real patched engine when present.

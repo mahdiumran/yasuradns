@@ -7,12 +7,12 @@ import (
 	"path/filepath"
 	"strings"
 
-	"dnsku/internal/render"
-	"dnsku/internal/route"
+	"yasuradns/internal/render"
+	"yasuradns/internal/route"
 )
 
 const (
-	tproxyRoutingUnit = "dnsku-tproxy-routing.service"
+	tproxyRoutingUnit = "yasuradns-tproxy-routing.service"
 	tproxyTable       = "mangle"
 )
 

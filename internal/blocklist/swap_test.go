@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"dnsku/internal/cdb"
+	"yasuradns/internal/cdb"
 )
 
 func makeCDB(t *testing.T, domains ...string) []byte {

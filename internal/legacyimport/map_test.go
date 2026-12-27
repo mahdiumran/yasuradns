@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"dnsku/internal/configstate"
+	"yasuradns/internal/configstate"
 )
 
 func hasConflict(c []Conflict, kind, value string) bool {

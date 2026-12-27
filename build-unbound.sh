@@ -5,7 +5,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENV_FILE="${SCRIPT_DIR}/engine/unbound-version.env"
-WORK_DIR="/tmp/dnsku-unbound-build"
+WORK_DIR="/tmp/yasuradns-unbound-build"
 OUT_DIR=""
 DO_INSTALL=0
 
@@ -14,12 +14,12 @@ usage() {
 }
 
 die() {
-  printf '[dnsku-build-unbound] ERROR: %s\n' "$*" >&2
+  printf '[yasuradns-build-unbound] ERROR: %s\n' "$*" >&2
   exit 1
 }
 
 log() {
-  printf '[dnsku-build-unbound] %s\n' "$*"
+  printf '[yasuradns-build-unbound] %s\n' "$*"
 }
 
 while [ "$#" -gt 0 ]; do
@@ -131,7 +131,7 @@ bash "${SCRIPT_DIR}/scripts/unbound/verify-engine.sh" "${OUT_DIR}"
 
 if [ "${DO_INSTALL}" -eq 1 ]; then
   INSTALL_DIR="/usr/local/sbin"
-  PREV_DIR="/usr/local/lib/dnsku/unbound.prev"
+  PREV_DIR="/usr/local/lib/yasuradns/unbound.prev"
   install -d -m 0755 "${INSTALL_DIR}" "${PREV_DIR}"
   for bin in unbound unbound-checkconf unbound-control; do
     if [ -f "${INSTALL_DIR}/${bin}" ]; then

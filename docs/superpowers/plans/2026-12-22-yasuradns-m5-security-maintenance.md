@@ -1,13 +1,13 @@
-# TRUST-NG v2 M5 — Security, Users & Maintenance Implementation Plan
+# YasuraDNS v2 M5 — Security, Users & Maintenance Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans. Steps use checkbox syntax; each task ends with passing tests and one commit.
 
 **Goal:** Ship complete account/role/2FA management, fail2ban SSH jail management, login-lockout list, guarded web/SSH port changes, and all Maintenance actions including safe Reset and separate Reboot.
 
-**Architecture:** Helper typed operations own every privileged security/maintenance action and verify effects. SQLite stores users/2FA/lockout/fail2ban whitelist/settings; generated files (`/etc/fail2ban/jail.d/dnsku.local`, staged nginx/sshd configs) go through validate → backup → apply → verify → rollback. Role middleware enforced server-side. All actions audit.
+**Architecture:** Helper typed operations own every privileged security/maintenance action and verify effects. SQLite stores users/2FA/lockout/fail2ban whitelist/settings; generated files (`/etc/fail2ban/jail.d/yasuradns.local`, staged nginx/sshd configs) go through validate → backup → apply → verify → rollback. Role middleware enforced server-side. All actions audit.
 
-**Spec:** `docs/superpowers/specs/2026-11-26-trustng-dnsku-control-plane-design.md` (§8.8, §8.9, §8.13, §8.14, §9–§12, §15)
-**Master roadmap:** `docs/superpowers/plans/2026-12-22-dnsku-v2-master-roadmap.md`
+**Spec:** `docs/superpowers/specs/2026-11-26-yasuradns-control-plane-design.md` (§8.8, §8.9, §8.13, §8.14, §9–§12, §15)
+**Master roadmap:** `docs/superpowers/plans/2026-12-22-yasuradns-v2-master-roadmap.md`
 **Depends on:** M1 (auth/jobs/audit), M2 (engine status/restart), M3 (update blocklist job), M4 (options/apply integration).
 
 ## Scope
@@ -36,7 +36,7 @@ internal/portchange/plan.go, verify.go, tests
 internal/maintenance/reset.go, reset_test.go
 web/src/routes/{users,account,security,maintenance}.tsx
 web/src/components/security/{Fail2banPanel,LockoutList,PortSettings}.tsx
-systemd/fail2ban drop-in template: templates/fail2ban/dnsku.local.tmpl
+systemd/fail2ban drop-in template: templates/fail2ban/yasuradns.local.tmpl
 ```
 
 ---
@@ -146,13 +146,13 @@ git add internal web && git commit -m "feat: login lockout list and audited unlo
 
 **Files:**
 - Create: `internal/fail2ban/config.go`, `parse.go`, tests; `internal/helper/ops_fail2ban.go`, tests
-- Create: `templates/fail2ban/dnsku.local.tmpl`
+- Create: `templates/fail2ban/yasuradns.local.tmpl`
 - Create: `internal/api/security_handlers.go` (fail2ban part), tests
 - Create: `web/src/components/security/Fail2banPanel.tsx`, tests
 
 **Interfaces:**
 - Consumes: `fail2ban_whitelist` table/settings, typed helper.
-- Produces helper ops `fail2ban.status` (banned list + jail settings readback), `fail2ban.unban`, `fail2ban.apply_config`; renderer writes deterministic `/etc/fail2ban/jail.d/dnsku.local` with `[sshd]`/configured jail `enabled`, `bantime`, `findtime`, `maxretry`, `ignoreip` (whitelist + loopback). APIs per spec §10: banned, unban, whitelist CRUD, `GET/PUT /api/security/fail2ban/ssh-jail-settings`.
+- Produces helper ops `fail2ban.status` (banned list + jail settings readback), `fail2ban.unban`, `fail2ban.apply_config`; renderer writes deterministic `/etc/fail2ban/jail.d/yasuradns.local` with `[sshd]`/configured jail `enabled`, `bantime`, `findtime`, `maxretry`, `ignoreip` (whitelist + loopback). APIs per spec §10: banned, unban, whitelist CRUD, `GET/PUT /api/security/fail2ban/ssh-jail-settings`.
 
 - [ ] **Step 1: Write failing tests** — template renders all settings/whitelist/loopback; parse `fail2ban-client status sshd` banned IP list robustly incl. empty; validate rejects bad durations/numbers; invalid config (`fail2ban-client -t` fail) preserves previous file/service and returns failure; successful apply reloads config and readback verifies values; unban calls typed `fail2ban-client set sshd unbanip <validated-IP>` and audits; missing fail2ban returns explicit unavailable state (not silent success/failure apply); whitelist CIDR validation; hierarchical UI menu Security → Fail2ban → SSH → Pengaturan with fields; API role superuser only.
 
@@ -176,7 +176,7 @@ git add internal templates web && git commit -m "feat: fail2ban SSH jail managem
 - Create: `internal/portchange/plan.go`, `verify.go`, tests; `internal/helper/ops_ports.go`, tests
 - Modify: `internal/api/security_handlers.go` (port part), tests
 - Create: `web/src/components/security/PortSettings.tsx`, tests
-- Modify: `nginx/dnsku.conf` template or installer vhost rendering to use configured port
+- Modify: `nginx/yasuradns.conf` template or installer vhost rendering to use configured port
 
 **Interfaces:**
 - Consumes: settings `web_port` (default 40443), `ssh_port` (default 22); typed exec.
@@ -191,7 +191,7 @@ git add internal templates web && git commit -m "feat: fail2ban SSH jail managem
 
 - [ ] **Step 2: Run to fail.**
 
-- [ ] **Step 3: Implement** plan/verify with typed exec (no shell), helper ops with backup/rollback, API/UI. Update nginx vhost/sshd drop-in managed files under `/etc/dnsku/`; ensure nginx default remains 40443; installer uses setting/default. Guarantee old port cleanup only when owned by dnsku config.
+- [ ] **Step 3: Implement** plan/verify with typed exec (no shell), helper ops with backup/rollback, API/UI. Update nginx vhost/sshd drop-in managed files under `/etc/yasuradns/`; ensure nginx default remains 40443; installer uses setting/default. Guarantee old port cleanup only when owned by yasuradns config.
 
 - [ ] **Step 4: Verify** — `go test ./internal/portchange ./internal/helper ./internal/api -race`, `cd web && npm test`.
 

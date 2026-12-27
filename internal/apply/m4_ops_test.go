@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"dnsku/internal/configstate"
-	"dnsku/internal/render"
+	"yasuradns/internal/configstate"
+	"yasuradns/internal/render"
 )
 
 type testProblem struct {

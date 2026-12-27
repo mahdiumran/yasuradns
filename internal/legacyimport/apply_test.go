@@ -9,16 +9,16 @@ import (
 	"strings"
 	"testing"
 
-	"dnsku/internal/auth"
-	"dnsku/internal/configstate"
-	"dnsku/internal/db"
-	"dnsku/internal/engine"
-	"dnsku/internal/render"
+	"yasuradns/internal/auth"
+	"yasuradns/internal/configstate"
+	"yasuradns/internal/db"
+	"yasuradns/internal/engine"
+	"yasuradns/internal/render"
 )
 
 func testDB(t *testing.T) *sql.DB {
 	t.Helper()
-	d, err := db.OpenAndMigrate(context.Background(), filepath.Join(t.TempDir(), "dnsku.db"))
+	d, err := db.OpenAndMigrate(context.Background(), filepath.Join(t.TempDir(), "yasuradns.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

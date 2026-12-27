@@ -9,7 +9,7 @@ import (
 
 func openTest(t *testing.T) *sql.DB {
 	t.Helper()
-	p := filepath.Join(t.TempDir(), "sub", "dnsku.db")
+	p := filepath.Join(t.TempDir(), "sub", "yasuradns.db")
 	d, err := OpenAndMigrate(context.Background(), p)
 	if err != nil {
 		t.Fatal(err)

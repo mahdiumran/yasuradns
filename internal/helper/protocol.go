@@ -3,7 +3,7 @@ package helper
 import (
 	"encoding/json"
 
-	"dnsku/internal/apply"
+	"yasuradns/internal/apply"
 )
 
 // Closed operation enum shared by server and clients. Milestones extend this

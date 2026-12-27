@@ -12,7 +12,7 @@ import (
 	"os"
 	"strings"
 
-	"dnsku/internal/legacyimport"
+	"yasuradns/internal/legacyimport"
 )
 
 // ConfirmWord must be typed in interactive mode.
@@ -137,7 +137,7 @@ func Run(ctx context.Context, opts Options, h IO) (res Result, err error) {
 
 // RollbackHint tells the operator how to restore from the pre-migration archive.
 func RollbackHint(path string) string {
-	return fmt.Sprintf(`Rollback: hentikan dnsku dan dnsku-helper, lalu pulihkan dari %[1]s, contoh:
+	return fmt.Sprintf(`Rollback: hentikan yasuradns dan yasuradns-helper, lalu pulihkan dari %[1]s, contoh:
   tar -xzpf %[1]s -C / --strip-components=1 files/etc/unbound
 lalu restart unbound dan aktifkan kembali vhost panel lama (docs/runbook.md).`, path)
 }
@@ -153,7 +153,7 @@ func list(w io.Writer, title string, lines []string) {
 }
 
 func printReport(w io.Writer, s legacyimport.Summary) {
-	fmt.Fprintln(w, "Laporan impor panel TRUST-NG lama")
+	fmt.Fprintln(w, "Laporan impor panel lama")
 	if !s.Detected {
 		fmt.Fprintln(w, "Panel lama tidak ditemukan.")
 	}

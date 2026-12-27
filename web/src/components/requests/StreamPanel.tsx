@@ -29,7 +29,7 @@ export function StreamingDisabled({ message }: { message?: string }) {
       <p>
         {message ? `${message} ` : ""}
         Streaming membaca log query Unbound secara langsung dan menambah <strong>satu penulisan disk per query</strong>{" "}
-        (<code>/var/log/dnsku-queries.log</code>). Pada resolver ramai ini dapat membebani I/O disk. Fitur ini opt-in:
+        (<code>/var/log/yasuradns-queries.log</code>). Pada resolver ramai ini dapat membebani I/O disk. Fitur ini opt-in:
         aktifkan <em>Log query DNS</em> di <Link to="/options">menu Opsi</Link>, terapkan, lalu restart Unbound.
       </p>
     </div>

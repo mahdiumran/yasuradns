@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"dnsku/internal/apply"
+	"yasuradns/internal/apply"
 )
 
 type unboundTestEnv struct {

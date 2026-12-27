@@ -11,7 +11,7 @@ import (
 	"sort"
 	"strings"
 
-	"dnsku/internal/protection"
+	"yasuradns/internal/protection"
 )
 
 // RejectedLine records a source line that could not be normalized.

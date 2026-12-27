@@ -1,7 +1,7 @@
-# TRUST-NG v2 (dnsku) — Master Implementation Roadmap
+# YasuraDNS v2 — Master Implementation Roadmap
 
-**Spec:** `docs/superpowers/specs/2026-11-26-trustng-dnsku-control-plane-design.md` (revised 2026-12-22)
-**Base plan already written:** `docs/superpowers/plans/2026-11-26-dnsku-m1-foundation.md`
+**Spec:** `docs/superpowers/specs/2026-11-26-yasuradns-control-plane-design.md` (revised 2026-12-22)
+**Base plan already written:** `docs/superpowers/plans/2026-11-26-yasuradns-m1-foundation.md`
 **Status:** planning complete; milestone plans are written for each subsystem so a fresh implementer can execute without reading the whole conversation.
 
 > **For agentic workers:** Use `superpowers:subagent-driven-development` or
@@ -12,13 +12,13 @@
 
 | Milestone | Plan | Outcome | Depends on |
 |---|---|---|---|
-| M1 | `2026-11-26-dnsku-m1-foundation.md` | Go/React scaffold, SQLite schema, auth/session/CSRF/lockout, draft→diff→apply→version pipeline, helper socket, jobs/SSE, Lamanlabuh vertical slice, deploy templates | — |
-| M2 | `2026-12-22-dnsku-m2-unbound-engine-supervision.md` | Reproducible patched Unbound 1.26 build (`filter-database` + `bloomfilter`), installer verification, systemd supervision drop-in, crash evidence/events, health integration | M1 |
-| M3 | `2026-12-22-dnsku-m3-protection-blocklist.md` | Whitelist, manual blacklist (domain+URL), sources, Go CDB builder, validate-before-swap + `.prev` fallback, Trust DB lookup/search, blocklist update job/UI | M1, M2 |
-| M4 | `2026-12-22-dnsku-m4-dns-tproxy-bloomfilter.md` | Clients + kernel-verified nftables, forwarder/resolver/hosts, options, TProxy (nft + table 100 v4/v6 persistence), bloomfilter options + zone list, SafeSearch, DNS Inspector | M1–M3 |
-| M5 | `2026-12-22-dnsku-m5-security-maintenance.md` | User management, roles, optional TOTP 2FA, profile, fail2ban SSH jail, login-lockout list, web/SSH port changes, Maintenance (reload, restart, update blocklist, repair graph, safe reset, separate reboot) | M1–M4 |
-| M6 | `2026-12-22-dnsku-m6-monitoring.md` | Metrics sampler/rollups, reorganised statistics (total queries, cache performance, allowed/blocked donut, response-time graph, live clients, Unbound metrics), Permintaan, Aktivitas, dashboard charts | M1–M5 |
-| M7 | `2026-12-22-dnsku-m7-migration-cutover.md` | Legacy importer, config seeding incl. production cache/bloomfilter, `dnsku migrate` semi-auto + `--yes`, backup/rollback, installer/cutover/runbook, final on-box smoke | M1–M6 |
+| M1 | `2026-11-26-yasuradns-m1-foundation.md` | Go/React scaffold, SQLite schema, auth/session/CSRF/lockout, draft→diff→apply→version pipeline, helper socket, jobs/SSE, Lamanlabuh vertical slice, deploy templates | — |
+| M2 | `2026-12-22-yasuradns-m2-unbound-engine-supervision.md` | Reproducible patched Unbound 1.26 build (`filter-database` + `bloomfilter`), installer verification, systemd supervision drop-in, crash evidence/events, health integration | M1 |
+| M3 | `2026-12-22-yasuradns-m3-protection-blocklist.md` | Whitelist, manual blacklist (domain+URL), sources, Go CDB builder, validate-before-swap + `.prev` fallback, Trust DB lookup/search, blocklist update job/UI | M1, M2 |
+| M4 | `2026-12-22-yasuradns-m4-dns-tproxy-bloomfilter.md` | Clients + kernel-verified nftables, forwarder/resolver/hosts, options, TProxy (nft + table 100 v4/v6 persistence), bloomfilter options + zone list, SafeSearch, DNS Inspector | M1–M3 |
+| M5 | `2026-12-22-yasuradns-m5-security-maintenance.md` | User management, roles, optional TOTP 2FA, profile, fail2ban SSH jail, login-lockout list, web/SSH port changes, Maintenance (reload, restart, update blocklist, repair graph, safe reset, separate reboot) | M1–M4 |
+| M6 | `2026-12-22-yasuradns-m6-monitoring.md` | Metrics sampler/rollups, reorganised statistics (total queries, cache performance, allowed/blocked donut, response-time graph, live clients, Unbound metrics), Permintaan, Aktivitas, dashboard charts | M1–M5 |
+| M7 | `2026-12-22-yasuradns-m7-migration-cutover.md` | Legacy importer, config seeding incl. production cache/bloomfilter, `yasuradns migrate` semi-auto + `--yes`, backup/rollback, installer/cutover/runbook, final on-box smoke | M1–M6 |
 
 M1 is already specified at task level. Each later plan is independent to
 implement but follows the shared contracts below; do not invent divergent
@@ -26,15 +26,15 @@ names.
 
 ## 2. Global constraints (all milestones)
 
-- Go 1.25, module `dnsku`, `CGO_ENABLED=0`; React 19/TS/Vite SPA embedded with
+- Go 1.25, module `yasuradns`, `CGO_ENABLED=0`; React 19/TS/Vite SPA embedded with
   `go:embed`; no Node/PHP at runtime; no CDN assets; UI Indonesian.
-- Paths: DB `/var/lib/dnsku/dnsku.db`; helper socket
-  `/run/dnsku/helper.sock`; staging `/var/lib/dnsku/staging`; versions
-  `/var/lib/dnsku/versions`; Unbound `/etc/unbound`; CDB
+- Paths: DB `/var/lib/yasuradns/yasuradns.db`; helper socket
+  `/run/yasuradns/helper.sock`; staging `/var/lib/yasuradns/staging`; versions
+  `/var/lib/yasuradns/versions`; Unbound `/etc/unbound`; CDB
   `/etc/unbound/db/blacklist.db` with `blacklist.db.prev`; client sets
   `/etc/client_set`, `/etc/client6_set`; TProxy `/etc/tproxy.conf`; bloomfilter
   include `/etc/unbound/bloomfilter.conf`; fail2ban drop-in
-  `/etc/fail2ban/jail.d/dnsku.local`.
+  `/etc/fail2ban/jail.d/yasuradns.local`.
 - nginx owns the public TLS listener (default `:40443`, configurable only via
   the guarded Security flow); Go binds `127.0.0.1:8090`.
 - Helper is the only root component. Typed, closed-enum operations over Unix
@@ -45,7 +45,7 @@ names.
   → activate → verify → version/rollback on failure. Drift is detected from
   managed files and runtime probes.
 - Every generated file starts with
-  `# GENERATED BY TRUST-NG CONTROL PLANE — DO NOT EDIT` and contains no
+  `# GENERATED BY YASURADNS CONTROL PLANE — DO NOT EDIT` and contains no
   revision/timestamp header.
 - Roles: `superuser` (everything), `noc` (daily DNS ops + routine maintenance
   only: reload, restart Unbound, update blocklist), `viewer` (read-only).

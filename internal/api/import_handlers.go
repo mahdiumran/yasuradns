@@ -9,12 +9,12 @@ import (
 	"strings"
 	"time"
 
-	"dnsku/internal/auth"
-	"dnsku/internal/configstate"
-	"dnsku/internal/helper"
-	"dnsku/internal/httpx"
-	"dnsku/internal/legacyimport"
-	"dnsku/internal/migrate"
+	"yasuradns/internal/auth"
+	"yasuradns/internal/configstate"
+	"yasuradns/internal/helper"
+	"yasuradns/internal/httpx"
+	"yasuradns/internal/legacyimport"
+	"yasuradns/internal/migrate"
 )
 
 const noImportHelper = "impor tidak tersedia: helper belum dikonfigurasi"

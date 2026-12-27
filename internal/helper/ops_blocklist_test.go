@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"dnsku/internal/apply"
-	"dnsku/internal/blocklist"
-	"dnsku/internal/cdb"
-	"dnsku/internal/db"
-	"dnsku/internal/render"
+	"yasuradns/internal/apply"
+	"yasuradns/internal/blocklist"
+	"yasuradns/internal/cdb"
+	"yasuradns/internal/db"
+	"yasuradns/internal/render"
 )
 
 func helperWriteCDB(t *testing.T, path string, domains ...string) []byte {
@@ -44,7 +44,7 @@ func helperWriteCDB(t *testing.T, path string, domains ...string) []byte {
 
 func TestHelperCDBValidateAndReject(t *testing.T) {
 	dir := t.TempDir()
-	good := filepath.Join(dir, "var/lib/dnsku/good.cdb")
+	good := filepath.Join(dir, "var/lib/yasuradns/good.cdb")
 	helperWriteCDB(t, good, "a.example", "b.example")
 	env := &apply.SimulatedEnv{}
 	c, stop := testServer(t, Deps{Env: env, Paths: render.Paths{Root: dir}})
@@ -61,7 +61,7 @@ func TestHelperCDBValidateAndReject(t *testing.T) {
 	if !errors.As(err, &re) || re.Code != "invalid_cdb" {
 		t.Fatalf("err=%v", err)
 	}
-	bad := filepath.Join(dir, "var/lib/dnsku/bad.cdb")
+	bad := filepath.Join(dir, "var/lib/yasuradns/bad.cdb")
 	_ = os.WriteFile(bad, []byte("bad"), 0644)
 	err = c.Call(context.Background(), OpCDBValidate, CDBValidateInput{Path: bad}, nil)
 	if !errors.As(err, &re) || re.Code != "invalid_cdb" {
@@ -73,7 +73,7 @@ func TestHelperCDBSwapProbeAndFailureEvent(t *testing.T) {
 	dir := t.TempDir()
 	target := filepath.Join(dir, "etc/unbound/db/blacklist.db")
 	prev := target + ".prev"
-	staged := filepath.Join(dir, "var/lib/dnsku/staging/new.cdb")
+	staged := filepath.Join(dir, "var/lib/yasuradns/staging/new.cdb")
 	oldData := helperWriteCDB(t, target, "old.example")
 	helperWriteCDB(t, staged, "blocked.test", "other.test")
 	sqlDB, err := db.OpenAndMigrate(context.Background(), filepath.Join(dir, "h.db"))
@@ -102,7 +102,7 @@ func TestHelperCDBSwapProbeAndFailureEvent(t *testing.T) {
 	}
 
 	// Now a failing probe: staged2 has blocked.test but simulated env returns wrong IP.
-	staged2 := filepath.Join(dir, "var/lib/dnsku/staging/new2.cdb")
+	staged2 := filepath.Join(dir, "var/lib/yasuradns/staging/new2.cdb")
 	helperWriteCDB(t, staged2, "blocked.test")
 	env.ProbeAnswers["blocked.test"] = []string{"9.9.9.9"}
 	prevBefore, _ := os.ReadFile(target)
@@ -182,7 +182,7 @@ func TestHelperBlocklistUpdatePipelineAndFailureEvent(t *testing.T) {
 	if _, err := sqlDB.Exec(`INSERT INTO lamanlabuh_ips(ip,family,enabled,sort) VALUES('10.10.10.10','v4',1,0)`); err != nil {
 		t.Fatal(err)
 	}
-	cache := filepath.Join(dir, "var/lib/dnsku/blocklist/source.norm")
+	cache := filepath.Join(dir, "var/lib/yasuradns/blocklist/source.norm")
 	if err := os.MkdirAll(filepath.Dir(cache), 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +190,7 @@ func TestHelperBlocklistUpdatePipelineAndFailureEvent(t *testing.T) {
 		t.Fatal(err)
 	}
 	target := filepath.Join(dir, "etc/unbound/db/blacklist.db")
-	staging := filepath.Join(dir, "var/lib/dnsku/staging/blocklist")
+	staging := filepath.Join(dir, "var/lib/yasuradns/staging/blocklist")
 	env := &apply.SimulatedEnv{ProbeAnswers: map[string][]string{"a.example": {"10.10.10.10"}}}
 	c, stop := testServer(t, Deps{Env: env, DB: sqlDB, Paths: render.Paths{Root: dir}})
 	defer stop()
@@ -266,9 +266,9 @@ func TestHelperRejectsPathsOutsideFixedDirs(t *testing.T) {
 	defer stop()
 	inside := filepath.Join(dir, "etc/unbound/db/blacklist.db")
 	for name, in := range map[string]any{
-		"swap target":   CDBSwapInput{StagedCDB: filepath.Join(dir, "var/lib/dnsku/x.cdb"), TargetPath: "/etc/shadow"},
+		"swap target":   CDBSwapInput{StagedCDB: filepath.Join(dir, "var/lib/yasuradns/x.cdb"), TargetPath: "/etc/shadow"},
 		"swap staged":   CDBSwapInput{StagedCDB: "/etc/shadow", TargetPath: inside},
-		"swap traverse": CDBSwapInput{StagedCDB: filepath.Join(dir, "var/lib/dnsku/x.cdb"), TargetPath: dir + "/etc/unbound/db/../../passwd"},
+		"swap traverse": CDBSwapInput{StagedCDB: filepath.Join(dir, "var/lib/yasuradns/x.cdb"), TargetPath: dir + "/etc/unbound/db/../../passwd"},
 		"rollback prev": CDBRollbackInput{TargetPath: inside, PrevPath: filepath.Join(dir, "elsewhere")},
 	} {
 		op := OpCDBSwap

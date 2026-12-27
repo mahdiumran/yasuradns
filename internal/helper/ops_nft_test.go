@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"dnsku/internal/apply"
-	"dnsku/internal/configstate"
-	"dnsku/internal/engine"
-	"dnsku/internal/render"
+	"yasuradns/internal/apply"
+	"yasuradns/internal/configstate"
+	"yasuradns/internal/engine"
+	"yasuradns/internal/render"
 )
 
 type nftTestEnv struct {
@@ -85,7 +85,7 @@ func setupNftPaths(t *testing.T, v4, v6 string) (render.Paths, *nftTestEnv) {
 }
 
 func validListing(elements4, elements6 string) string {
-	return `table inet trustng_dns {
+	return `table inet yasuradns_dns {
 	set client4 {
 		type ipv4_addr
 		flags interval
@@ -119,7 +119,7 @@ func TestNftApplyVerifiesKernelState(t *testing.T) {
 	if !errors.As(err, &re) || re.Code != "nft_verify_failed" {
 		t.Fatalf("expected nft_verify_failed, got %v", err)
 	}
-	if !env.saw("-c", "-f") || !env.saw("delete", "table", "inet", "trustng_dns") || !env.saw("-f") || !env.saw("list", "table", "inet", "trustng_dns") {
+	if !env.saw("-c", "-f") || !env.saw("delete", "table", "inet", "yasuradns_dns") || !env.saw("-f") || !env.saw("list", "table", "inet", "yasuradns_dns") {
 		t.Fatalf("expected validate/delete/load/list commands, got %v", env.SimulatedEnv.Commands)
 	}
 }
@@ -143,7 +143,7 @@ func TestNftApplySucceedsAfterKernelVerification(t *testing.T) {
 	if !strings.Contains(cfg, `include "`+paths.ClientSet4()+`"`) || !strings.Contains(cfg, `include "`+paths.ClientSet6()+`"`) {
 		t.Fatalf("config missing fixed include paths:\n%s", cfg)
 	}
-	if !strings.Contains(cfg, "table inet trustng_dns") || !strings.Contains(cfg, "udp dport 53 drop") || !strings.Contains(cfg, "tcp dport 53 drop") {
+	if !strings.Contains(cfg, "table inet yasuradns_dns") || !strings.Contains(cfg, "udp dport 53 drop") || !strings.Contains(cfg, "tcp dport 53 drop") {
 		t.Fatalf("config missing expected rules:\n%s", cfg)
 	}
 	for _, c := range env.SimulatedEnv.Commands {
@@ -202,7 +202,7 @@ func TestNftApplyValidationFailureDoesNotMutateActiveTable(t *testing.T) {
 	if !errors.As(err, &re) || re.Code != "nft_validation_failed" {
 		t.Fatalf("expected nft_validation_failed, got %v", err)
 	}
-	if env.saw("delete", "table", "inet", "trustng_dns") || env.saw("-f") || env.saw("list", "table", "inet", "trustng_dns") {
+	if env.saw("delete", "table", "inet", "yasuradns_dns") || env.saw("-f") || env.saw("list", "table", "inet", "yasuradns_dns") {
 		t.Fatalf("active table mutated after failed validation: %v", env.SimulatedEnv.Commands)
 	}
 	if !env.saw("-c", "-f") {

@@ -9,30 +9,30 @@ import (
 	"slices"
 	"time"
 
-	"dnsku/internal/backup"
+	"yasuradns/internal/backup"
 )
 
 const keepBackups = 3
 
 var (
-	stopUnits  = []string{"dnsku-metrics.timer", "dnsku-metrics.service", "dnsku.service", "dnsku-helper.service"}
-	startUnits = []string{"dnsku-helper.service", "dnsku.service", "dnsku-metrics.timer"}
+	stopUnits  = []string{"yasuradns-metrics.timer", "yasuradns-metrics.service", "yasuradns.service", "yasuradns-helper.service"}
+	startUnits = []string{"yasuradns-helper.service", "yasuradns.service", "yasuradns-metrics.timer"}
 )
 
 // DefaultPaths lists what install.sh overwrites, besides the database.
 func DefaultPaths() []string {
 	const units = "/etc/systemd/system/"
 	return []string{
-		"/usr/local/sbin/dnsku",
-		units + "dnsku.service", units + "dnsku-helper.service", units + "dnsku-update@.service",
-		units + "dnsku-metrics.service", units + "dnsku-metrics.timer", units + "dnsku-tproxy-routing.service",
-		units + "unbound.service.d/10-dnsku.conf",
-		"/etc/nginx/sites-available/dnsku", "/etc/nginx/sites-available/dnsku-staging",
+		"/usr/local/sbin/yasuradns",
+		units + "yasuradns.service", units + "yasuradns-helper.service", units + "yasuradns-update@.service",
+		units + "yasuradns-metrics.service", units + "yasuradns-metrics.timer", units + "yasuradns-tproxy-routing.service",
+		units + "unbound.service.d/10-yasuradns.conf",
+		"/etc/nginx/sites-available/yasuradns", "/etc/nginx/sites-available/yasuradns-staging",
 	}
 }
 
-// Updater replaces the running panel. It must not run inside a dnsku unit it
-// stops; dnsku-update@.service is its own unit. Unbound is never stopped.
+// Updater replaces the running panel. It must not run inside a yasuradns unit it
+// stops; yasuradns-update@.service is its own unit. Unbound is never stopped.
 type Updater struct {
 	Source    Source
 	Current   string
@@ -55,7 +55,7 @@ func (u *Updater) Update(ctx context.Context, version string) error {
 	if !Newer(version, u.Current) {
 		return fmt.Errorf("versi %s tidak lebih baru dari %s", version, u.Current)
 	}
-	work, err := os.MkdirTemp("", "dnsku-update-*")
+	work, err := os.MkdirTemp("", "yasuradns-update-*")
 	if err != nil {
 		return err
 	}
@@ -86,7 +86,7 @@ func (u *Updater) Update(ctx context.Context, version string) error {
 	}
 	u.Log("cadangan: %s", archive)
 
-	err = u.Run(ctx, "bash", filepath.Join(work, "dnsku", "install.sh"))
+	err = u.Run(ctx, "bash", filepath.Join(work, "yasuradns", "install.sh"))
 	if err == nil {
 		err = u.Healthy(ctx, version)
 	}
@@ -128,7 +128,7 @@ func (u *Updater) rollback(ctx context.Context, archive string) error {
 
 // prune keeps the newest archives; names sort by time.
 func (u *Updater) prune() {
-	old, _ := filepath.Glob(filepath.Join(u.BackupDir, "dnsku-backup-*.tar.gz"))
+	old, _ := filepath.Glob(filepath.Join(u.BackupDir, "yasuradns-backup-*.tar.gz"))
 	slices.Sort(old)
 	for len(old) > keepBackups {
 		if err := os.Remove(old[0]); err != nil {

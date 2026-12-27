@@ -12,12 +12,12 @@ import (
 	"strings"
 	"time"
 
-	"dnsku/internal/auth"
-	"dnsku/internal/cdb"
-	"dnsku/internal/configstate"
-	"dnsku/internal/httpx"
-	"dnsku/internal/inspector"
-	"dnsku/internal/protection"
+	"yasuradns/internal/auth"
+	"yasuradns/internal/cdb"
+	"yasuradns/internal/configstate"
+	"yasuradns/internal/httpx"
+	"yasuradns/internal/inspector"
+	"yasuradns/internal/protection"
 
 	"github.com/miekg/dns"
 )

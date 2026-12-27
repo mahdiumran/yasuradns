@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"dnsku/internal/auth"
+	"yasuradns/internal/auth"
 )
 
 func (e *testEnv) putClients(t *testing.T, rev int64, body map[string]any, xff string) (int, map[string]any) {

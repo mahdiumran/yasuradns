@@ -14,14 +14,14 @@ import (
 	"strings"
 	"syscall"
 
-	"dnsku/internal/apply"
-	"dnsku/internal/backup"
-	"dnsku/internal/db"
-	"dnsku/internal/engine"
-	"dnsku/internal/helper"
-	"dnsku/internal/legacyimport"
-	"dnsku/internal/migrate"
-	"dnsku/internal/render"
+	"yasuradns/internal/apply"
+	"yasuradns/internal/backup"
+	"yasuradns/internal/db"
+	"yasuradns/internal/engine"
+	"yasuradns/internal/helper"
+	"yasuradns/internal/legacyimport"
+	"yasuradns/internal/migrate"
+	"yasuradns/internal/render"
 )
 
 // migrateHost is where the real installation lives; tests replace it.
@@ -36,20 +36,20 @@ type migrateHost struct {
 
 func realMigrateHost() migrateHost {
 	return migrateHost{scan: legacyimport.DefaultScanOptions(), backupPaths: backup.DefaultPaths(), env: apply.LocalEnv{},
-		helperSocket: envOr("DNSKU_HELPER_SOCKET", "/run/dnsku/helper.sock"),
-		helperToken:  envOr("DNSKU_HELPER_TOKEN", "/run/dnsku/helper.token")}
+		helperSocket: envOr("YASURADNS_HELPER_SOCKET", "/run/yasuradns/helper.sock"),
+		helperToken:  envOr("YASURADNS_HELPER_TOKEN", "/run/yasuradns/helper.token")}
 }
 
 func runMigrate(args []string, host migrateHost, in io.Reader, out io.Writer) error {
 	var o migrate.Options
-	fl := flag.NewFlagSet("dnsku migrate", flag.ContinueOnError)
+	fl := flag.NewFlagSet("yasuradns migrate", flag.ContinueOnError)
 	fl.BoolVar(&o.Yes, "yes", false, "tanpa prompt (cadangan tetap dibuat)")
 	fl.BoolVar(&o.Apply, "apply", false, "terapkan draft setelah impor (restart Unbound)")
 	fl.BoolVar(&o.DryRun, "dry-run", false, "laporan saja")
 	fl.BoolVar(&o.Force, "force", false, "impor ulang, lewati pemeriksaan memori dan panel lama")
 	fl.StringVar(&o.ReportPath, "report", "", "tulis laporan JSON ke file baru")
 	fl.StringVar(&o.BackupDir, "backup-dir", backup.DefaultDir, "direktori cadangan")
-	dbPath := fl.String("db", envOr("DNSKU_DB", "/var/lib/dnsku/dnsku.db"), "sqlite database path")
+	dbPath := fl.String("db", envOr("YASURADNS_DB", "/var/lib/yasuradns/yasuradns.db"), "sqlite database path")
 	if err := fl.Parse(args); err != nil {
 		return err
 	}

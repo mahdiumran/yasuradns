@@ -36,7 +36,7 @@ type Support struct {
 	Details        []string `json:"details,omitempty"`
 }
 
-// UnsupportedError is returned when a binary lacks a required TRUST-NG
+// UnsupportedError is returned when a binary lacks a required YasuraDNS
 // engine capability. Support is still populated for diagnostics.
 type UnsupportedError struct {
 	Support Support
@@ -194,7 +194,7 @@ func (c Checker) Check(ctx context.Context) (Support, error) {
 	}
 	versionOK := c.checkVersion(ctx, &sup)
 
-	dir, err := os.MkdirTemp("", "dnsku-engine-check-*")
+	dir, err := os.MkdirTemp("", "yasuradns-engine-check-*")
 	if err != nil {
 		return sup, fmt.Errorf("create engine check dir: %w", err)
 	}

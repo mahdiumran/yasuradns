@@ -57,7 +57,7 @@ function ImportContent() {
         <div>
           <p className="eyebrow">Sistem</p>
           <h1>Impor</h1>
-          <p className="page-description">Pindahkan konfigurasi panel TRUST-NG lama ke draft, lalu tinjau sebelum diterapkan.</p>
+          <p className="page-description">Pindahkan konfigurasi panel lama ke draft, lalu tinjau sebelum diterapkan.</p>
         </div>
         <Button onClick={() => void scan.refetch()} loading={scan.isFetching}>Pindai ulang</Button>
       </div>
@@ -94,7 +94,7 @@ function ImportContent() {
                 <div className="alert alert-warning">
                   <div>
                     <strong>Sebelum migrasi</strong>
-                    <p>Migrasi membuat arsip cadangan panel lama, /etc/unbound, dan data dnsku di /var/backups/dnsku sebelum mengubah apa pun.</p>
+                    <p>Migrasi membuat arsip cadangan panel lama, /etc/unbound, dan data yasuradns di /var/backups/yasuradns sebelum mengubah apa pun.</p>
                     <p>"Buat draft" hanya menulis draft, tanpa cadangan dan tanpa menyentuh layanan.</p>
                   </div>
                 </div>
@@ -107,7 +107,7 @@ function ImportContent() {
                 <Button onClick={() => void run("apply")} disabled={start.isPending || !config.data}>Buat draft</Button>{" "}
                 <Button variant="primary" onClick={() => void run("migrate")} disabled={!ack || start.isPending || !config.data}>Jalankan migrasi</Button>
                 <p>
-                  Alternatif dari konsol server: <code>sudo dnsku migrate</code> (semi-otomatis) atau <code>sudo dnsku migrate --yes --apply</code> (otomatis).
+                  Alternatif dari konsol server: <code>sudo yasuradns migrate</code> (semi-otomatis) atau <code>sudo yasuradns migrate --yes --apply</code> (otomatis).
                 </p>
               </CardBody>
             </Card>

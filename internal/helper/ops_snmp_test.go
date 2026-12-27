@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"dnsku/internal/apply"
-	"dnsku/internal/engine"
+	"yasuradns/internal/apply"
+	"yasuradns/internal/engine"
 )
 
 type snmpTestEnv struct {

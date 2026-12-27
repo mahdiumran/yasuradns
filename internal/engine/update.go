@@ -58,7 +58,7 @@ func (u *Updater) defaults() {
 		u.InstallDir = "/usr/local/sbin"
 	}
 	if u.PreviousDir == "" {
-		u.PreviousDir = "/usr/local/lib/dnsku/unbound.prev"
+		u.PreviousDir = "/usr/local/lib/yasuradns/unbound.prev"
 	}
 	if u.SystemctlBin == "" {
 		u.SystemctlBin = SystemctlPath
@@ -119,7 +119,7 @@ func copyFileAtomic(dst, src string, mode os.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0755); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(dst), ".dnsku-engine-*")
+	tmp, err := os.CreateTemp(filepath.Dir(dst), ".yasuradns-engine-*")
 	if err != nil {
 		return err
 	}

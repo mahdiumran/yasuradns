@@ -6,8 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"dnsku/internal/apply"
-	"dnsku/internal/engine"
+	"yasuradns/internal/apply"
+	"yasuradns/internal/engine"
 )
 
 // DirectCaller invokes helper operations in-process. It is used by dev mode

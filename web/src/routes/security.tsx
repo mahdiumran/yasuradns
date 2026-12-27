@@ -56,7 +56,7 @@ function SecurityContent() {
           hint={!f ? "Memuat status..." : f.available && f.active ? "IP diblokir jail sshd" : "Jail sshd tidak berjalan"}
         />
         <Summary testId="sec-sum-web" icon={<Globe size={18} />} tone="tone-blue" label="Port web" value={p?.web || "—"} hint="Panel HTTPS lewat nginx" />
-        <Summary testId="sec-sum-ssh" icon={<KeyRound size={18} />} tone="tone-purple" label="Port SSH" value={p?.ssh || "—"} hint={p && !p.ssh_managed ? "Bawaan sshd_config" : "Drop-in dnsku"} />
+        <Summary testId="sec-sum-ssh" icon={<KeyRound size={18} />} tone="tone-purple" label="Port SSH" value={p?.ssh || "—"} hint={p && !p.ssh_managed ? "Bawaan sshd_config" : "Drop-in yasuradns"} />
       </div>
 
       <LockoutList />

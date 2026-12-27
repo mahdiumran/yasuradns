@@ -1,0 +1,25 @@
+[Unit]
+Description=YasuraDNS Control Plane metrics sampler (one sample)
+Documentation=file:///usr/local/share/doc/yasuradns/runbook.md
+After=yasuradns-helper.service
+Wants=yasuradns-helper.service
+
+[Service]
+Type=oneshot
+User=yasuradns
+Group=unbound
+# At boot the timer can fire just before the helper has opened its socket.
+ExecStartPre=-/usr/bin/timeout 10 /bin/sh -c 'until test -S /run/yasuradns/helper.sock; do sleep 0.5; done'
+ExecStart=/usr/local/sbin/yasuradns sampler
+TimeoutStartSec=45
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/yasuradns
+Environment=YASURADNS_DB=/var/lib/yasuradns/yasuradns.db
+Environment=YASURADNS_HELPER_SOCKET=/run/yasuradns/helper.sock
+Environment=YASURADNS_HELPER_TOKEN=/run/yasuradns/helper.token
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"dnsku/internal/db"
+	"yasuradns/internal/db"
 )
 
 func testManager(t *testing.T) *Manager {

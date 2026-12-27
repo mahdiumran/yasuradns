@@ -5,8 +5,8 @@ import (
 	"errors"
 	"strings"
 
-	"dnsku/internal/config"
-	"dnsku/internal/update"
+	"yasuradns/internal/config"
+	"yasuradns/internal/update"
 )
 
 type PanelUpdateCheckResult struct {
@@ -43,7 +43,7 @@ func (s *server) panelUpdate(ctx context.Context, in PanelUpdateInput) (ServiceR
 	if !update.Newer(in.Version, config.Version) {
 		return ServiceResult{}, &RemoteError{Code: "invalid_version", Message: "versi tidak valid atau tidak lebih baru dari yang terpasang"}
 	}
-	if out, err := s.deps.Env.Run(ctx, s.systemctl(), "start", "--no-block", "dnsku-update@"+in.Version+".service"); err != nil {
+	if out, err := s.deps.Env.Run(ctx, s.systemctl(), "start", "--no-block", "yasuradns-update@"+in.Version+".service"); err != nil {
 		return ServiceResult{}, &RemoteError{Code: "update_failed", Message: strings.TrimSpace(out + " " + err.Error())}
 	}
 	return ServiceResult{OK: true}, nil

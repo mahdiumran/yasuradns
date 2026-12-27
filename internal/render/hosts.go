@@ -6,8 +6,8 @@ import (
 	"sort"
 	"strings"
 
-	"dnsku/internal/configstate"
-	"dnsku/internal/protection"
+	"yasuradns/internal/configstate"
+	"yasuradns/internal/protection"
 )
 
 type hostRecord struct {

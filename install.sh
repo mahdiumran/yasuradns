@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# YasuraDNS Control Plane (dnsku) — idempotent Debian 12 installer.
+# YasuraDNS Control Plane — idempotent Debian 12 installer.
 # One run from a git clone or a release package leaves a working panel: packages,
 # Go and the binary (clone only), Unbound, units, SAN certificate, nginx, first admin.
 # It never deletes /var/www/manage; beside that legacy panel the web vhost and the
@@ -12,10 +12,10 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-BIN_SRC="${SCRIPT_DIR}/bin/dnsku"
-DNsku_USER="dnsku"
-DNsku_GROUP="unbound"
-HELPER_GROUP="dnsku-helper" # helper socket + token; only the dnsku user is a member
+BIN_SRC="${SCRIPT_DIR}/bin/yasuradns"
+YASURADNS_USER="yasuradns"
+YASURADNS_GROUP="unbound"
+HELPER_GROUP="yasuradns-helper" # helper socket + token; only the yasuradns user is a member
 ROOT=""
 log() { printf '[yasuradns-install] %s\n' "$*"; }
 die() { printf '[yasuradns-install] ERROR: %s\n' "$*" >&2; exit 1; }
@@ -45,11 +45,11 @@ owned_install() {
 }
 
 CERT_DIR="${ROOT}/etc/nginx/ssl"
-CERT_PATH="${CERT_DIR}/trustng.crt"
-KEY_PATH="${CERT_DIR}/trustng.key"
-TOKEN_PERSIST_DIR="${ROOT}/etc/dnsku"
+CERT_PATH="${CERT_DIR}/yasuradns.crt"
+KEY_PATH="${CERT_DIR}/yasuradns.key"
+TOKEN_PERSIST_DIR="${ROOT}/etc/yasuradns"
 TOKEN_PERSIST="${TOKEN_PERSIST_DIR}/helper.token"
-TOKEN_RUNTIME_DIR="${ROOT}/run/dnsku"
+TOKEN_RUNTIME_DIR="${ROOT}/run/yasuradns"
 TOKEN_RUNTIME="${TOKEN_RUNTIME_DIR}/helper.token"
 
 [ -n "${ROOT}" ] || [ "$(id -u)" -eq 0 ] || die "install.sh must run as root"
@@ -90,8 +90,8 @@ command -v openssl >/dev/null 2>&1 || die "openssl is required"
 # Only for packages this run brought in; an existing setup is left alone.
 if [ -z "${ROOT}" ] && [ "${had_fail2ban}" -eq 0 ] && [ -d /etc/fail2ban/jail.d ]; then
   # Debian 12 has no /var/log/auth.log, so fail2ban cannot start with its default backend.
-  printf '[sshd]\nbackend = systemd\n' > /etc/fail2ban/jail.d/dnsku-backend.conf
-  chmod 0644 /etc/fail2ban/jail.d/dnsku-backend.conf
+  printf '[sshd]\nbackend = systemd\n' > /etc/fail2ban/jail.d/yasuradns-backend.conf
+  chmod 0644 /etc/fail2ban/jail.d/yasuradns-backend.conf
   systemctl restart fail2ban.service || log "fail2ban did not start; see journalctl -u fail2ban"
 fi
 if [ -z "${ROOT}" ] && [ "${had_snmpd}" -eq 0 ] && [ -e /etc/snmp/snmpd.conf ]; then
@@ -103,11 +103,11 @@ fi
 # Go is pinned by checksum and kept in the cache; the system "go" is not touched.
 GO_VERSION=1.26.12
 build_panel() {
-  local arch sum cache=/var/cache/dnsku go_dir part
+  local arch sum cache=/var/cache/yasuradns go_dir part
   case "$(uname -m)" in
     x86_64) arch=amd64 sum=625e6b3f7170876645a980a9c5813c1bba8b3182ba2d06f002b8dcbb599b9f1f ;;
     aarch64) arch=arm64 sum=f9d17b1a3568a74cf5ff519f43de64dd6b90460fb0fc875324b3df8aba991428 ;;
-    *) die "unsupported CPU $(uname -m): build bin/dnsku elsewhere" ;;
+    *) die "unsupported CPU $(uname -m): build bin/yasuradns elsewhere" ;;
   esac
   go_dir="${cache}/go${GO_VERSION}"
   if [ ! -x "${go_dir}/go/bin/go" ]; then
@@ -125,55 +125,55 @@ build_panel() {
   env -u GOROOT -u GOFLAGS GOPATH="${cache}/gopath" GOCACHE="${cache}/gocache" \
     make -s -C "${SCRIPT_DIR}" build GO="${go_dir}/go/bin/go" || die "panel build failed"
 }
-if [ -z "${ROOT}" ] && [ -d "${SCRIPT_DIR}/cmd/dnsku" ]; then
+if [ -z "${ROOT}" ] && [ -d "${SCRIPT_DIR}/cmd/yasuradns" ]; then
   apt_install make tar
   build_panel
 fi
 [ -f "${BIN_SRC}" ] || die "missing ${BIN_SRC}: the package is incomplete"
 
-if ! getent group "${DNsku_GROUP}" >/dev/null 2>&1; then
-  log "creating group ${DNsku_GROUP}"
-  priv groupadd --system "${DNsku_GROUP}"
+if ! getent group "${YASURADNS_GROUP}" >/dev/null 2>&1; then
+  log "creating group ${YASURADNS_GROUP}"
+  priv groupadd --system "${YASURADNS_GROUP}"
 fi
-if ! id -u "${DNsku_USER}" >/dev/null 2>&1; then
-  log "creating user ${DNsku_USER}"
-  priv useradd --system --gid "${DNsku_GROUP}" --home-dir /var/lib/dnsku \
-    --shell /usr/sbin/nologin --no-create-home "${DNsku_USER}"
+if ! id -u "${YASURADNS_USER}" >/dev/null 2>&1; then
+  log "creating user ${YASURADNS_USER}"
+  priv useradd --system --gid "${YASURADNS_GROUP}" --home-dir /var/lib/yasuradns \
+    --shell /usr/sbin/nologin --no-create-home "${YASURADNS_USER}"
 fi
 if ! getent group "${HELPER_GROUP}" >/dev/null 2>&1; then
   log "creating group ${HELPER_GROUP}"
   priv groupadd --system "${HELPER_GROUP}"
 fi
-priv usermod -aG "${HELPER_GROUP}" "${DNsku_USER}"
+priv usermod -aG "${HELPER_GROUP}" "${YASURADNS_USER}"
 # The query log below is owned by "unbound"; a source-built engine brings no user.
 if ! id -u unbound >/dev/null 2>&1; then
   log "creating user unbound"
-  priv useradd --system --gid "${DNsku_GROUP}" --home-dir /var/lib/unbound \
+  priv useradd --system --gid "${YASURADNS_GROUP}" --home-dir /var/lib/unbound \
     --shell /usr/sbin/nologin --no-create-home unbound
 fi
 
 # Unbound writes the DNSSEC trust anchor and local root zone copies here.
-owned_install unbound "${DNsku_GROUP}" -d -m 0755 "${ROOT}/var/lib/unbound"
+owned_install unbound "${YASURADNS_GROUP}" -d -m 0755 "${ROOT}/var/lib/unbound"
 # Fresh host only (existing files are kept): auto-trust-anchor-file must exist,
 # and the patched Unbound exits at start without its filter-database, so seed an
 # empty DJB CDB (256 empty slots) until the first blocklist update replaces it.
 if [ ! -s "${ROOT}/var/lib/unbound/root.key" ] && [ -s /usr/share/dns/root.key ]; then
-  owned_install unbound "${DNsku_GROUP}" -m 0644 /usr/share/dns/root.key "${ROOT}/var/lib/unbound/root.key"
+  owned_install unbound "${YASURADNS_GROUP}" -m 0644 /usr/share/dns/root.key "${ROOT}/var/lib/unbound/root.key"
 fi
-[ -d "${ROOT}/etc/unbound/db" ] || owned_install unbound "${DNsku_GROUP}" -d -m 0755 "${ROOT}/etc/unbound/db"
+[ -d "${ROOT}/etc/unbound/db" ] || owned_install unbound "${YASURADNS_GROUP}" -d -m 0755 "${ROOT}/etc/unbound/db"
 if [ ! -e "${ROOT}/etc/unbound/db/blacklist.db" ]; then
   log "seeding empty blacklist.db (run Update Blacklist after setup)"
   for _ in $(seq 256); do printf '\000\010\000\000\000\000\000\000'; done > "${ROOT}/etc/unbound/db/blacklist.db"
   chmod 0644 "${ROOT}/etc/unbound/db/blacklist.db"
-  priv chown "unbound:${DNsku_GROUP}" "${ROOT}/etc/unbound/db/blacklist.db"
+  priv chown "unbound:${YASURADNS_GROUP}" "${ROOT}/etc/unbound/db/blacklist.db"
 fi
 # 0700: the group is "unbound", and the network-facing daemon must not read password
 # hashes and TOTP data from the panel database.
-owned_install "${DNsku_USER}" "${DNsku_GROUP}" -d -m 0700 "${ROOT}/var/lib/dnsku"
-owned_install "${DNsku_USER}" "${DNsku_GROUP}" -d -m 0750 "${ROOT}/var/lib/dnsku/staging"
-owned_install "${DNsku_USER}" "${DNsku_GROUP}" -d -m 0750 "${ROOT}/var/lib/dnsku/versions"
+owned_install "${YASURADNS_USER}" "${YASURADNS_GROUP}" -d -m 0700 "${ROOT}/var/lib/yasuradns"
+owned_install "${YASURADNS_USER}" "${YASURADNS_GROUP}" -d -m 0750 "${ROOT}/var/lib/yasuradns/staging"
+owned_install "${YASURADNS_USER}" "${YASURADNS_GROUP}" -d -m 0750 "${ROOT}/var/lib/yasuradns/versions"
 # The root helper starts first and would otherwise create a root-owned database.
-[ -e "${ROOT}/var/lib/dnsku/dnsku.db" ] || owned_install "${DNsku_USER}" "${DNsku_GROUP}" -m 0640 /dev/null "${ROOT}/var/lib/dnsku/dnsku.db"
+[ -e "${ROOT}/var/lib/yasuradns/yasuradns.db" ] || owned_install "${YASURADNS_USER}" "${YASURADNS_GROUP}" -m 0640 /dev/null "${ROOT}/var/lib/yasuradns/yasuradns.db"
 owned_install root "${HELPER_GROUP}" -d -m 0750 "${TOKEN_PERSIST_DIR}"
 owned_install root "${HELPER_GROUP}" -d -m 0750 "${TOKEN_RUNTIME_DIR}"
 
@@ -186,8 +186,8 @@ fi
 priv chown "root:${HELPER_GROUP}" "${TOKEN_PERSIST}"
 owned_install root "${HELPER_GROUP}" -m 0640 "${TOKEN_PERSIST}" "${TOKEN_RUNTIME}"
 
-install -d -m 0755 "${ROOT}/usr/local/sbin" "${ROOT}/usr/local/lib/dnsku"
-install -m 0755 "${BIN_SRC}" "${ROOT}/usr/local/sbin/dnsku"
+install -d -m 0755 "${ROOT}/usr/local/sbin" "${ROOT}/usr/local/lib/yasuradns"
+install -m 0755 "${BIN_SRC}" "${ROOT}/usr/local/sbin/yasuradns"
 
 # --- patched Unbound engine: verify or build from pinned source ------------
 verify_engine() {
@@ -203,7 +203,7 @@ else
   [ -f "${SCRIPT_DIR}/build-unbound.sh" ] || die "engine belum terpasang dan build-unbound.sh tidak ditemukan"
   log "building pinned Unbound engine from source"
   apt_install build-essential libevent-dev libssl-dev libexpat1-dev bison flex patch tar
-  bash "${SCRIPT_DIR}/build-unbound.sh" --work /var/cache/dnsku/unbound-build --install
+  bash "${SCRIPT_DIR}/build-unbound.sh" --work /var/cache/yasuradns/unbound-build --install
   verify_engine >/dev/null || die "patched Unbound verification failed"
 fi
 
@@ -241,13 +241,13 @@ fi
 
 # --- Unbound supervision drop-in -------------------------------------------
 install -d -m 0755 "${ROOT}/etc/systemd/system/unbound.service.d"
-install -m 0644 "${SCRIPT_DIR}/systemd/unbound-dnsku.conf" \
-  "${ROOT}/etc/systemd/system/unbound.service.d/10-dnsku.conf"
+install -m 0644 "${SCRIPT_DIR}/systemd/unbound-yasuradns.conf" \
+  "${ROOT}/etc/systemd/system/unbound.service.d/10-yasuradns.conf"
 # Opt-in query log (Opsi -> query streaming): Unbound runs as "unbound" and cannot create files in /var/log.
 install -d -m 0755 "${ROOT}/var/log"
-[ -e "${ROOT}/var/log/dnsku-queries.log" ] || owned_install unbound "${DNsku_GROUP}" -m 0640 /dev/null "${ROOT}/var/log/dnsku-queries.log"
-install -m 0644 "${SCRIPT_DIR}/systemd/dnsku-tproxy-routing.service" \
-  "${ROOT}/etc/systemd/system/dnsku-tproxy-routing.service"
+[ -e "${ROOT}/var/log/yasuradns-queries.log" ] || owned_install unbound "${YASURADNS_GROUP}" -m 0640 /dev/null "${ROOT}/var/log/yasuradns-queries.log"
+install -m 0644 "${SCRIPT_DIR}/systemd/yasuradns-tproxy-routing.service" \
+  "${ROOT}/etc/systemd/system/yasuradns-tproxy-routing.service"
 # The TProxy routing oneshot is enabled/disabled by the helper together with
 # the TProxy state; installation only places the unit file.
 
@@ -300,27 +300,27 @@ CERT_FP="$(openssl x509 -in "${CERT_PATH}" -noout -fingerprint -sha256 | cut -d=
 
 # --- first superuser: only when the database has no account at all ----------
 ADMIN_PASSWORD=""
-db_query() { runuser -u "${DNsku_USER}" -- sqlite3 -cmd '.timeout 10000' /var/lib/dnsku/dnsku.db "$1"; }
+db_query() { runuser -u "${YASURADNS_USER}" -- sqlite3 -cmd '.timeout 10000' /var/lib/yasuradns/yasuradns.db "$1"; }
 if [ -z "${ROOT}" ] && [ "${legacy}" -eq 0 ]; then
   users="$(db_query "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='users'")"
   [ "${users}" = 0 ] || users="$(db_query 'SELECT count(*) FROM users')"
   if [ "${users}" = 0 ]; then
     log "creating the first superuser"
     ADMIN_PASSWORD="$(openssl rand -hex 12)"
-    printf '%s\n' "${ADMIN_PASSWORD}" | runuser -u "${DNsku_USER}" -- "${ROOT}/usr/local/sbin/dnsku" admin set-password --username admin
+    printf '%s\n' "${ADMIN_PASSWORD}" | runuser -u "${YASURADNS_USER}" -- "${ROOT}/usr/local/sbin/yasuradns" admin set-password --username admin
   fi
 fi
 
 # --- systemd units ---------------------------------------------------------
-install -m 0644 "${SCRIPT_DIR}/systemd/dnsku-helper.service" "${ROOT}/etc/systemd/system/dnsku-helper.service"
-install -m 0644 "${SCRIPT_DIR}/systemd/dnsku.service" "${ROOT}/etc/systemd/system/dnsku.service"
-install -m 0644 "${SCRIPT_DIR}/systemd/dnsku-metrics.service" "${ROOT}/etc/systemd/system/dnsku-metrics.service"
-install -m 0644 "${SCRIPT_DIR}/systemd/dnsku-metrics.timer" "${ROOT}/etc/systemd/system/dnsku-metrics.timer"
-install -m 0644 "${SCRIPT_DIR}/systemd/dnsku-update@.service" "${ROOT}/etc/systemd/system/dnsku-update@.service"
-install -D -m 0644 "${SCRIPT_DIR}/docs/runbook.md" "${ROOT}/usr/local/share/doc/dnsku/runbook.md"
+install -m 0644 "${SCRIPT_DIR}/systemd/yasuradns-helper.service" "${ROOT}/etc/systemd/system/yasuradns-helper.service"
+install -m 0644 "${SCRIPT_DIR}/systemd/yasuradns.service" "${ROOT}/etc/systemd/system/yasuradns.service"
+install -m 0644 "${SCRIPT_DIR}/systemd/yasuradns-metrics.service" "${ROOT}/etc/systemd/system/yasuradns-metrics.service"
+install -m 0644 "${SCRIPT_DIR}/systemd/yasuradns-metrics.timer" "${ROOT}/etc/systemd/system/yasuradns-metrics.timer"
+install -m 0644 "${SCRIPT_DIR}/systemd/yasuradns-update@.service" "${ROOT}/etc/systemd/system/yasuradns-update@.service"
+install -D -m 0644 "${SCRIPT_DIR}/docs/runbook.md" "${ROOT}/usr/local/share/doc/yasuradns/runbook.md"
 if [ -n "${ROOT}" ] || command -v systemctl >/dev/null 2>&1; then
   priv systemctl daemon-reload
-  priv systemctl enable dnsku-helper.service dnsku.service
+  priv systemctl enable yasuradns-helper.service yasuradns.service
   if [ -n "${ROOT}" ] || systemctl list-unit-files unbound.service >/dev/null 2>&1; then
     priv systemctl enable unbound.service || true
   fi
@@ -333,10 +333,10 @@ if [ -n "${ROOT}" ] || command -v systemctl >/dev/null 2>&1; then
     log "nftables.service not found; client ACL rules must be loaded by helper"
   fi
   # Restart both so upgrades pick up the new binary/token. Helper first.
-  priv systemctl restart dnsku-helper.service
-  priv systemctl restart dnsku.service
+  priv systemctl restart yasuradns-helper.service
+  priv systemctl restart yasuradns.service
   # Per-minute metrics sampler; needs the helper socket, which is up by now.
-  priv systemctl enable --now dnsku-metrics.timer
+  priv systemctl enable --now yasuradns-metrics.timer
 else
   log "systemctl not found; units installed but not started"
 fi
@@ -345,14 +345,14 @@ fi
 SITES="${ROOT}/etc/nginx/sites-available"
 install -d -m 0755 "${SITES}" "${ROOT}/etc/nginx/sites-enabled"
 # Keep a web port changed from the panel (Keamanan -> Port) across re-installs.
-web_port=$(sed -n 's/^[[:space:]]*listen \([0-9]\{1,5\}\) ssl;.*/\1/p' "${SITES}/dnsku" 2>/dev/null | head -n1 || true)  # absent on a fresh host
+web_port=$(sed -n 's/^[[:space:]]*listen \([0-9]\{1,5\}\) ssl;.*/\1/p' "${SITES}/yasuradns" 2>/dev/null | head -n1 || true)  # absent on a fresh host
 web_port=${web_port:-40443}
 # render_vhost PORT DEST: hand edits are backed up first.
 render_vhost() {
   local tmp
-  tmp="$(mktemp "${SITES}/.dnsku.XXXXXX")"
+  tmp="$(mktemp "${SITES}/.yasuradns.XXXXXX")"
   sed "s/listen 40443 ssl;/listen $1 ssl;/; s/listen \[::\]:40443 ssl;/listen [::]:$1 ssl;/" \
-    "${SCRIPT_DIR}/nginx/dnsku.conf" > "${tmp}"
+    "${SCRIPT_DIR}/nginx/yasuradns.conf" > "${tmp}"
   if [ -f "$2" ] && ! cmp -s "${tmp}" "$2"; then
     cp -a "$2" "$2.bak.${STAMP}"
     log "previous vhost saved as $2.bak.${STAMP}"
@@ -360,11 +360,11 @@ render_vhost() {
   chmod 0644 "${tmp}"
   mv -f "${tmp}" "$2"
 }
-render_vhost "${web_port}" "${SITES}/dnsku"
-render_vhost 40444 "${SITES}/dnsku-staging"
+render_vhost "${web_port}" "${SITES}/yasuradns"
+render_vhost 40444 "${SITES}/yasuradns-staging"
 ENABLED="${ROOT}/etc/nginx/sites-enabled"
-if [ "${legacy}" -eq 0 ] && [ ! -L "${ENABLED}/dnsku" ] && [ ! -L "${ENABLED}/dnsku-staging" ]; then
-  ln -s /etc/nginx/sites-available/dnsku "${ENABLED}/dnsku"
+if [ "${legacy}" -eq 0 ] && [ ! -L "${ENABLED}/yasuradns" ] && [ ! -L "${ENABLED}/yasuradns-staging" ]; then
+  ln -s /etc/nginx/sites-available/yasuradns "${ENABLED}/yasuradns"
 fi
 if [ -n "${ROOT}" ] || command -v nginx >/dev/null 2>&1; then
   priv nginx -t
@@ -376,10 +376,10 @@ fi
 
 # The certificate lists every address; print the one that carries the default route.
 address="$(ip -o route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([^ ]*\).*/\1/p' || true)"
-if [ -z "${ROOT}" ] && [ -L "${ENABLED}/dnsku" ] && command -v systemctl >/dev/null 2>&1; then
+if [ -z "${ROOT}" ] && [ -L "${ENABLED}/yasuradns" ] && command -v systemctl >/dev/null 2>&1; then
   for try in $(seq 30); do
     if curl -fsSk -o /dev/null "https://127.0.0.1:${web_port}/" 2>/dev/null; then break; fi
-    [ "${try}" -lt 30 ] || die "the panel does not answer on port ${web_port}; see: journalctl -u dnsku -u dnsku-helper -u nginx"
+    [ "${try}" -lt 30 ] || die "the panel does not answer on port ${web_port}; see: journalctl -u yasuradns -u yasuradns-helper -u nginx"
     sleep 1
   done
 fi
@@ -387,15 +387,15 @@ fi
 log "TLS SHA-256 fingerprint: ${CERT_FP}"
 if [ "${legacy}" -eq 1 ]; then
   log "legacy panel found: the vhost was not enabled and no admin was created; see Cutover in docs/runbook.md"
-  log "migrate it: 'sudo dnsku migrate --dry-run' (report only), then 'sudo dnsku migrate' (or --yes); /var/www/manage is left in place"
-  log "create or recover a superuser: 'sudo -u dnsku dnsku admin set-password --username admin'"
+  log "migrate it: 'sudo yasuradns migrate --dry-run' (report only), then 'sudo yasuradns migrate' (or --yes); /var/www/manage is left in place"
+  log "create or recover a superuser: 'sudo -u yasuradns yasuradns admin set-password --username admin'"
 else
   log "DONE. Open https://${address:-${primary_host}}:${web_port}/ (self-signed certificate: the browser warns once)"
   if [ -n "${ADMIN_PASSWORD}" ]; then
     log "username: admin"
     log "password: ${ADMIN_PASSWORD}   (shown only now; change it after the first login)"
   else
-    log "existing accounts kept; recover one with: sudo -u dnsku dnsku admin set-password --username admin"
+    log "existing accounts kept; recover one with: sudo -u yasuradns yasuradns admin set-password --username admin"
   fi
   log "DNS starts after the first Terapkan in the panel: fill in Clients first, or only this server may query it"
 fi

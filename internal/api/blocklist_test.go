@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"dnsku/internal/auth"
-	"dnsku/internal/blocklist"
+	"yasuradns/internal/auth"
+	"yasuradns/internal/blocklist"
 )
 
 func newSourceFetcher(ts *httptest.Server) *blocklist.Fetcher {
@@ -266,7 +266,7 @@ func TestBlocklistSourceTestReportsResultWithoutTouchingActiveState(t *testing.T
 	if !foundOK || !foundFail {
 		t.Fatalf("sources=%v", data["sources"])
 	}
-	for _, rel := range []string{"etc/unbound/db/blacklist.db", "etc/unbound/db/trust.txt", "etc/unbound/db/trust.count", "var/lib/dnsku/blocklist/source.norm"} {
+	for _, rel := range []string{"etc/unbound/db/blacklist.db", "etc/unbound/db/trust.txt", "etc/unbound/db/trust.count", "var/lib/yasuradns/blocklist/source.norm"} {
 		if _, err := os.Stat(filepath.Join(e.root, rel)); !os.IsNotExist(err) {
 			t.Fatalf("source test touched active file %s (err=%v)", rel, err)
 		}

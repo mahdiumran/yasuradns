@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"dnsku/internal/configstate"
 	"github.com/miekg/dns"
+	"yasuradns/internal/configstate"
 )
 
 func fake(fn func(*dns.Msg) *dns.Msg, seen *string) Exchanger {

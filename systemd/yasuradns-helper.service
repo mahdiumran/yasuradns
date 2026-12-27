@@ -1,6 +1,6 @@
 [Unit]
-Description=YasuraDNS Control Plane privileged helper (dnsku-helper)
-Documentation=file:///usr/local/share/doc/dnsku/runbook.md
+Description=YasuraDNS Control Plane privileged helper (yasuradns-helper)
+Documentation=file:///usr/local/share/doc/yasuradns/runbook.md
 After=network-online.target
 Wants=network-online.target
 
@@ -10,11 +10,11 @@ User=root
 Group=root
 # Not RuntimeDirectory=: systemd would reset the group to root before ExecStart,
 # locking the web service out of the token and socket.
-ExecStartPre=/usr/bin/install -d -m 0750 -o root -g dnsku-helper /run/dnsku
-ExecStartPre=/usr/bin/install -m 0640 -o root -g dnsku-helper /etc/dnsku/helper.token /run/dnsku/helper.token
-# Only root and the dnsku web user may connect; group dnsku-helper holds just dnsku
+ExecStartPre=/usr/bin/install -d -m 0750 -o root -g yasuradns-helper /run/yasuradns
+ExecStartPre=/usr/bin/install -m 0640 -o root -g yasuradns-helper /etc/yasuradns/helper.token /run/yasuradns/helper.token
+# Only root and the yasuradns web user may connect; group yasuradns-helper holds just yasuradns
 # (not "unbound", which the network-facing Unbound daemon also uses).
-ExecStart=/usr/local/sbin/dnsku helper --socket /run/dnsku/helper.sock --token-file /run/dnsku/helper.token --client-user dnsku --socket-group dnsku-helper
+ExecStart=/usr/local/sbin/yasuradns helper --socket /run/yasuradns/helper.sock --token-file /run/yasuradns/helper.token --client-user yasuradns --socket-group yasuradns-helper
 Restart=always
 RestartSec=2
 NoNewPrivileges=false
@@ -24,8 +24,8 @@ ProtectSystem=true
 ProtectHome=true
 PrivateTmp=true
 # Engine updates replace binaries in /usr/local/sbin and keep the previous set in
-# /usr/local/lib/dnsku (created by install.sh); the rest of /usr stays read-only.
-ReadWritePaths=/usr/local/sbin /usr/local/lib/dnsku
+# /usr/local/lib/yasuradns (created by install.sh); the rest of /usr stays read-only.
+ReadWritePaths=/usr/local/sbin /usr/local/lib/yasuradns
 # The helper intentionally performs privileged system operations through typed
 # operations only. It never accepts shell command strings from callers.
 

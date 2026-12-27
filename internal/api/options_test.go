@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"dnsku/internal/engine"
+	"yasuradns/internal/engine"
 )
 
 func TestOptionsRejectsMalformedOptionShapesAndBooleanStrings(t *testing.T) {

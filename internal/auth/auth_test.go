@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"dnsku/internal/db"
+	"yasuradns/internal/db"
 )
 
 func testDB(t *testing.T) *sql.DB {

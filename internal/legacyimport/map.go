@@ -7,10 +7,10 @@ import (
 	"strconv"
 	"strings"
 
-	"dnsku/internal/configstate"
-	"dnsku/internal/portchange"
-	"dnsku/internal/protection"
-	"dnsku/internal/render"
+	"yasuradns/internal/configstate"
+	"yasuradns/internal/portchange"
+	"yasuradns/internal/protection"
+	"yasuradns/internal/render"
 )
 
 // NewSettings uses the configstate settings keys; only keys found in the legacy
@@ -24,7 +24,7 @@ type Favorite struct {
 	Sort   int    `json:"sort"`
 }
 
-// MappedState is the legacy panel data in dnsku terms. Settings may hold the
+// MappedState is the legacy panel data in yasuradns terms. Settings may hold the
 // SNMP community: do not put it in reports or audit records.
 type MappedState struct {
 	Settings         NewSettings                   `json:"settings"`
@@ -100,7 +100,7 @@ func MapLegacyOptions(o LegacyOptions) (NewSettings, []Conflict, error) {
 	return s, c, nil
 }
 
-// Map turns a scan into dnsku entities. Duplicates and contradictions are
+// Map turns a scan into yasuradns entities. Duplicates and contradictions are
 // reported as conflicts, never silently merged.
 func Map(report ScanReport, opts MapOptions) (MappedState, error) {
 	d := report.Legacy

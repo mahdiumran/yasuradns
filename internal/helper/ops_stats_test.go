@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"dnsku/internal/apply"
+	"yasuradns/internal/apply"
 )
 
 type blockEnv struct{ apply.SimulatedEnv }

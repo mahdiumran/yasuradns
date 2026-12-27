@@ -7,7 +7,7 @@ web/playwright-report/
 *.db-wal
 *.db-shm
 .superpowers/
-/dnsku
+/yasuradns
 *.tsbuildinfo
 graphify-out/
 docs/handover-*.md

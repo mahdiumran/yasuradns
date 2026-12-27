@@ -1,4 +1,4 @@
-// Package render renders deterministic configuration files for TRUST-NG.
+// Package render renders deterministic configuration files for YasuraDNS.
 //
 // Bloomfilter manual zones are rendered into bloomfilter.conf using the
 // syntax verified against patches/bloomfilter.patch and the pinned patched
@@ -15,8 +15,8 @@ import (
 	"strconv"
 	"strings"
 
-	"dnsku/internal/configstate"
-	"dnsku/internal/protection"
+	"yasuradns/internal/configstate"
+	"yasuradns/internal/protection"
 )
 
 const (

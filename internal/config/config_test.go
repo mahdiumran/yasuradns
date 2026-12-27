@@ -7,10 +7,10 @@ func TestParseDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Listen != "127.0.0.1:8090" || cfg.DBPath != "/var/lib/dnsku/dnsku.db" {
+	if cfg.Listen != "127.0.0.1:8090" || cfg.DBPath != "/var/lib/yasuradns/yasuradns.db" {
 		t.Fatalf("%+v", cfg)
 	}
-	if cfg.HelperSocket != "/run/dnsku/helper.sock" || cfg.Dev {
+	if cfg.HelperSocket != "/run/yasuradns/helper.sock" || cfg.Dev {
 		t.Fatalf("%+v", cfg)
 	}
 }
@@ -26,7 +26,7 @@ func TestParseDevRequiresRoot(t *testing.T) {
 
 func TestParseFlagsOverrideEnv(t *testing.T) {
 	env := func(k string) string {
-		if k == "DNSKU_LISTEN" {
+		if k == "YASURADNS_LISTEN" {
 			return "127.0.0.1:9999"
 		}
 		return ""

@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"dnsku/internal/apply"
-	"dnsku/internal/render"
+	"yasuradns/internal/apply"
+	"yasuradns/internal/render"
 )
 
 type f2bEnv struct {

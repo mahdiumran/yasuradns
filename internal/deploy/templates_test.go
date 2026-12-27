@@ -32,12 +32,12 @@ func mustContain(t *testing.T, name, content string, needles ...string) {
 }
 
 func TestNginxTemplate(t *testing.T) {
-	conf := repoFile(t, "nginx/dnsku.conf")
-	mustContain(t, "nginx/dnsku.conf", conf,
+	conf := repoFile(t, "nginx/yasuradns.conf")
+	mustContain(t, "nginx/yasuradns.conf", conf,
 		"listen 40443 ssl;",
-		"ssl_certificate /etc/nginx/ssl/trustng.crt;",
-		"ssl_certificate_key /etc/nginx/ssl/trustng.key;",
-		"proxy_pass http://unix:/run/dnsku-web/web.sock:;",
+		"ssl_certificate /etc/nginx/ssl/yasuradns.crt;",
+		"ssl_certificate_key /etc/nginx/ssl/yasuradns.key;",
+		"proxy_pass http://unix:/run/yasuradns-web/web.sock:;",
 		"proxy_http_version 1.1;",
 		`proxy_set_header Connection "";`,
 		"proxy_buffering off;",
@@ -57,28 +57,28 @@ func TestNginxTemplate(t *testing.T) {
 }
 
 func TestSystemdUnits(t *testing.T) {
-	web := repoFile(t, "systemd/dnsku.service")
-	mustContain(t, "systemd/dnsku.service", web,
-		"User=dnsku",
+	web := repoFile(t, "systemd/yasuradns.service")
+	mustContain(t, "systemd/yasuradns.service", web,
+		"User=yasuradns",
 		"Group=unbound",
-		"ExecStart=/usr/local/sbin/dnsku serve",
+		"ExecStart=/usr/local/sbin/yasuradns serve",
 		"Restart=always",
 		"NoNewPrivileges=true",
 		"ProtectSystem=strict",
-		"ReadWritePaths=/var/lib/dnsku",
-		"Environment=DNSKU_LISTEN=unix:/run/dnsku-web/web.sock",
-		"RuntimeDirectory=dnsku-web",
-		"SupplementaryGroups=dnsku-helper",
+		"ReadWritePaths=/var/lib/yasuradns",
+		"Environment=YASURADNS_LISTEN=unix:/run/yasuradns-web/web.sock",
+		"RuntimeDirectory=yasuradns-web",
+		"SupplementaryGroups=yasuradns-helper",
 	)
-	helper := repoFile(t, "systemd/dnsku-helper.service")
-	mustContain(t, "systemd/dnsku-helper.service", helper,
+	helper := repoFile(t, "systemd/yasuradns-helper.service")
+	mustContain(t, "systemd/yasuradns-helper.service", helper,
 		"User=root",
-		"ExecStart=/usr/local/sbin/dnsku helper --socket /run/dnsku/helper.sock --token-file /run/dnsku/helper.token --client-user dnsku --socket-group dnsku-helper",
-		"-g dnsku-helper /etc/dnsku/helper.token /run/dnsku/helper.token",
+		"ExecStart=/usr/local/sbin/yasuradns helper --socket /run/yasuradns/helper.sock --token-file /run/yasuradns/helper.token --client-user yasuradns --socket-group yasuradns-helper",
+		"-g yasuradns-helper /etc/yasuradns/helper.token /run/yasuradns/helper.token",
 		"Restart=always",
 	)
 	if strings.Contains(helper, "\nRuntimeDirectory=") {
-		t.Error("RuntimeDirectory= resets /run/dnsku to root:root, so dnsku cannot read the token")
+		t.Error("RuntimeDirectory= resets /run/yasuradns to root:root, so yasuradns cannot read the token")
 	}
 }
 
@@ -90,11 +90,11 @@ func TestInstallScriptSafetyAndIdempotence(t *testing.T) {
 		"subjectAltName",
 		"fingerprint -sha256",
 		"sites-available",
-		`"${SITES}/dnsku"`,
+		`"${SITES}/yasuradns"`,
 		"40444",
 		"nginx -t",
-		"dnsku-helper.service",
-		"dnsku.service",
+		"yasuradns-helper.service",
+		"yasuradns.service",
 		"/var/www/manage",
 	)
 	for _, forbidden := range []string{"rm -rf /var/www", "rm -rf /var/www/manage", "rm -rf ${", "rm -rf /etc/unbound"} {
@@ -105,8 +105,8 @@ func TestInstallScriptSafetyAndIdempotence(t *testing.T) {
 }
 
 func TestUnboundSupervisionDropIn(t *testing.T) {
-	dropin := repoFile(t, "systemd/unbound-dnsku.conf")
-	mustContain(t, "systemd/unbound-dnsku.conf", dropin,
+	dropin := repoFile(t, "systemd/unbound-yasuradns.conf")
+	mustContain(t, "systemd/unbound-yasuradns.conf", dropin,
 		"[Unit]",
 		"[Service]",
 		"Restart=always",
@@ -119,8 +119,8 @@ func TestUnboundSupervisionDropIn(t *testing.T) {
 func TestInstallScriptEngineAndDropIn(t *testing.T) {
 	script := repoFile(t, "install.sh")
 	mustContain(t, "install.sh", script,
-		"/etc/systemd/system/unbound.service.d/10-dnsku.conf",
-		"systemd/unbound-dnsku.conf",
+		"/etc/systemd/system/unbound.service.d/10-yasuradns.conf",
+		"systemd/unbound-yasuradns.conf",
 		"scripts/unbound/verify-engine.sh",
 		"build-unbound.sh",
 		"--install",
@@ -140,7 +140,7 @@ func TestRunbookAndReadmeExist(t *testing.T) {
 		"build-unbound.sh",
 		"verify-engine.sh",
 		"engine/unbound-version.env",
-		"/usr/local/lib/dnsku/unbound.prev",
+		"/usr/local/lib/yasuradns/unbound.prev",
 		"Restart=always",
 		"StartLimitBurst",
 		"engine.support_check",
@@ -154,15 +154,15 @@ func TestRunbookAndReadmeExist(t *testing.T) {
 		"npm run build",
 		"build-unbound.sh",
 		"engine/unbound-version.env",
-		"unbound-dnsku.conf",
+		"unbound-yasuradns.conf",
 	)
 }
 
 func TestMetricsTimerUnits(t *testing.T) {
-	timer := repoFile(t, "systemd/dnsku-metrics.timer")
-	mustContain(t, "systemd/dnsku-metrics.timer", timer, "OnCalendar=*:0/1", "Persistent=true", "Unit=dnsku-metrics.service")
-	svc := repoFile(t, "systemd/dnsku-metrics.service")
-	mustContain(t, "systemd/dnsku-metrics.service", svc, "Type=oneshot", "User=dnsku", "Group=unbound",
-		"ExecStart=/usr/local/sbin/dnsku sampler", "ProtectSystem=strict", "ReadWritePaths=/var/lib/dnsku")
-	mustContain(t, "install.sh", repoFile(t, "install.sh"), "dnsku-metrics.timer", "dnsku-metrics.service")
+	timer := repoFile(t, "systemd/yasuradns-metrics.timer")
+	mustContain(t, "systemd/yasuradns-metrics.timer", timer, "OnCalendar=*:0/1", "Persistent=true", "Unit=yasuradns-metrics.service")
+	svc := repoFile(t, "systemd/yasuradns-metrics.service")
+	mustContain(t, "systemd/yasuradns-metrics.service", svc, "Type=oneshot", "User=yasuradns", "Group=unbound",
+		"ExecStart=/usr/local/sbin/yasuradns sampler", "ProtectSystem=strict", "ReadWritePaths=/var/lib/yasuradns")
+	mustContain(t, "install.sh", repoFile(t, "install.sh"), "yasuradns-metrics.timer", "yasuradns-metrics.service")
 }

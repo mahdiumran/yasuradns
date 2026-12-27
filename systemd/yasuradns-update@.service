@@ -1,11 +1,11 @@
 [Unit]
 Description=YasuraDNS Control Plane update to v%i
-Documentation=file:///usr/local/share/doc/dnsku/runbook.md
+Documentation=file:///usr/local/share/doc/yasuradns/runbook.md
 After=network-online.target
 
 # Started by the panel through the helper; separate because it stops both services.
 # No sandbox: it runs install.sh, which writes /etc, /usr/local and may call apt.
 [Service]
 Type=oneshot
-ExecStart=/usr/local/sbin/dnsku update --version %i
+ExecStart=/usr/local/sbin/yasuradns update --version %i
 TimeoutStartSec=1h

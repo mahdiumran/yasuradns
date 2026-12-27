@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"dnsku/internal/cdb"
-	"dnsku/internal/configstate"
-	"dnsku/internal/db"
+	"yasuradns/internal/cdb"
+	"yasuradns/internal/configstate"
+	"yasuradns/internal/db"
 )
 
 func TestNormalizeDomain(t *testing.T) {

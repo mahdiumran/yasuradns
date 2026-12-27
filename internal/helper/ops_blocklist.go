@@ -15,9 +15,9 @@ import (
 	"strings"
 	"time"
 
-	"dnsku/internal/blocklist"
-	"dnsku/internal/cdb"
-	"dnsku/internal/configstate"
+	"yasuradns/internal/blocklist"
+	"yasuradns/internal/cdb"
+	"yasuradns/internal/configstate"
 )
 
 type CDBValidateInput struct {
@@ -98,7 +98,7 @@ func (s *server) handleCDBValidate(ctx context.Context, conn net.Conn, req Reque
 		s.respond(conn, nil, &RemoteError{Code: "bad_request", Message: "path CDB wajib diisi"})
 		return
 	}
-	if err := s.pinPaths([][2]string{{in.Path, dnskuState}}); err != nil {
+	if err := s.pinPaths([][2]string{{in.Path, yasuradnsState}}); err != nil {
 		s.respond(conn, nil, err)
 		return
 	}
@@ -147,7 +147,7 @@ func (s *server) handleCDBSwap(ctx context.Context, conn net.Conn, req Request) 
 		s.respond(conn, nil, &RemoteError{Code: "bad_request", Message: "staged_cdb wajib diisi"})
 		return
 	}
-	if err := s.pinPaths([][2]string{{in.StagedCDB, dnskuState}, {in.TargetPath, cdbDir}, {in.PrevPath, cdbDir}}); err != nil {
+	if err := s.pinPaths([][2]string{{in.StagedCDB, yasuradnsState}, {in.TargetPath, cdbDir}, {in.PrevPath, cdbDir}}); err != nil {
 		s.respond(conn, nil, err)
 		return
 	}
@@ -342,7 +342,7 @@ func (s *server) handleBlocklistUpdate(ctx context.Context, conn net.Conn, req R
 		return
 	}
 	s.applyDefaultsToUpdateInput(&in)
-	if err := s.pinPaths([][2]string{{in.SourceCachePath, dnskuState}, {in.StagingDir, dnskuState}, {in.CDBTarget, cdbDir}, {in.CDBPrev, cdbDir}}); err != nil {
+	if err := s.pinPaths([][2]string{{in.SourceCachePath, yasuradnsState}, {in.StagingDir, yasuradnsState}, {in.CDBTarget, cdbDir}, {in.CDBPrev, cdbDir}}); err != nil {
 		s.respond(conn, nil, err)
 		return
 	}
@@ -400,10 +400,10 @@ func (s *server) handleBlocklistUpdate(ctx context.Context, conn net.Conn, req R
 
 func (s *server) applyDefaultsToUpdateInput(in *BlocklistUpdateInput) {
 	if in.SourceCachePath == "" {
-		in.SourceCachePath = s.deps.Paths.Join("/var/lib/dnsku/blocklist/source.norm")
+		in.SourceCachePath = s.deps.Paths.Join("/var/lib/yasuradns/blocklist/source.norm")
 	}
 	if in.StagingDir == "" {
-		in.StagingDir = s.deps.Paths.Join("/var/lib/dnsku/staging/blocklist")
+		in.StagingDir = s.deps.Paths.Join("/var/lib/yasuradns/staging/blocklist")
 	}
 	if in.CDBTarget == "" {
 		in.CDBTarget = s.deps.Paths.Join("/etc/unbound/db/blacklist.db")
@@ -445,8 +445,8 @@ func (s *server) recordBlocklistUpdateOutcome(ctx context.Context, in BlocklistU
 }
 
 const (
-	cdbDir     = "/etc/unbound/db"
-	dnskuState = "/var/lib/dnsku"
+	cdbDir         = "/etc/unbound/db"
+	yasuradnsState = "/var/lib/yasuradns"
 )
 
 // pinPaths keeps caller-supplied file paths inside the helper's own fixed

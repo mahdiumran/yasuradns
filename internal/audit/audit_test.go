@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"dnsku/internal/db"
+	"yasuradns/internal/db"
 )
 
 func TestWriteAndListNewestFirst(t *testing.T) {

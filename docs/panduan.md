@@ -23,6 +23,8 @@ sebelum melanjutkan.
 - **Blacklist**: isi domain lalu klik **Tambah** untuk memblokirnya.
 
 Entri langsung masuk ke draft, tanpa tombol simpan. Setelah itu terapkan.
+Blacklist mulai memblokir beberapa saat setelah penerapan, begitu job pembaruan
+blocklist yang berjalan otomatis selesai.
 
 ### Menerapkan perubahan
 

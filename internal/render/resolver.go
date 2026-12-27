@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"dnsku/internal/configstate"
+	"yasuradns/internal/configstate"
 )
 
 func RenderResolvers(resolvers []configstate.ParentResolver) ([]byte, error) {

@@ -32,10 +32,10 @@ jobs:
       - name: Build
         run: >-
           make build GO=go
-          LDFLAGS="-X dnsku/internal/config.Version=${GITHUB_REF_NAME#v} -X dnsku/internal/update.Repo=${GITHUB_REPOSITORY}"
+          LDFLAGS="-X yasuradns/internal/config.Version=${GITHUB_REF_NAME#v} -X yasuradns/internal/update.Repo=${GITHUB_REPOSITORY}"
       - name: Package and sign
         env:
-          RELEASE_KEY: ${{ secrets.DNSKU_RELEASE_KEY }}
+          RELEASE_KEY: ${{ secrets.YASURADNS_RELEASE_KEY }}
         run: |
           umask 077
           printf '%s\n' "$RELEASE_KEY" > "$RUNNER_TEMP/key.pem"

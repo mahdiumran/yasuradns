@@ -1,27 +1,27 @@
-# TRUST-NG v2 M1 — Foundation & Apply Engine Implementation Plan
+# YasuraDNS v2 M1 — Foundation & Apply Engine Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Ship the first working vertical slice of the new TRUST-NG control plane: a Go binary behind nginx with session auth, a draft→diff→apply pipeline, version history, and one real screen (Lamanlabuh) proving the whole path end to end.
+**Goal:** Ship the first working vertical slice of the new YasuraDNS control plane: a Go binary behind nginx with session auth, a draft→diff→apply pipeline, version history, and one real screen (Lamanlabuh) proving the whole path end to end.
 
 **Architecture:** Go 1.25 serves a JSON API and an embedded React SPA on `127.0.0.1:8090`; nginx terminates TLS on `:40443`. SQLite is the source of truth. A root helper on a Unix socket performs typed privileged operations. Apply renders Unbound config deterministically, validates with `unbound-checkconf`, swaps files atomically, reloads or restarts Unbound, probes, and rolls back on failure. This plan builds the pipeline and proves it with Lamanlabuh; later milestones add the other screens on the same rails.
 
 **Tech Stack:** Go 1.25 (stdlib `net/http`, `modernc.org/sqlite`, `golang.org/x/crypto`, `github.com/miekg/dns`, `gopkg.in/yaml.v3` only if needed), React 19 + TypeScript + Vite 7 + Tailwind CSS 4 + Radix/shadcn pattern, TanStack Router/Query/Table, Zod, React Hook Form, uPlot, lucide-react, Sonner, cmdk, Vitest, Playwright.
 
-**Spec:** `docs/superpowers/specs/2026-11-26-trustng-dnsku-control-plane-design.md`
+**Spec:** `docs/superpowers/specs/2026-11-26-yasuradns-control-plane-design.md`
 
 ## Scope
 
 This plan covers **Milestone 1 only**: repository skeleton, config, database, auth/sessions/CSRF, state + revisions, renderer, diff, apply engine (with rollback), helper transport, jobs/SSE, the M1 API, the app shell, login, dashboard, Lamanlabuh, pending tray/apply/diff/history, a Playwright E2E, and deploy artifacts. Lamanlabuh is the vertical slice: it exercises restart/reload classification (module-config comes with it), versioning, and rollback.
 
-Milestones 2–7 (Unbound engine/supervision, protection/blocklist, DNS config + TProxy + bloomfilter, security + maintenance, monitoring, migration/cutover) are separate plans listed at the end as the roadmap; each plan carries its own task-level detail. All confirmed requirements (including maintenance, security, TProxy, bloomfilter, migration `--yes`) are in scope for the initial release; network/IP/IPv6 interface/alias settings are not required. The master index is `2026-12-22-dnsku-v2-master-roadmap.md`.
+Milestones 2–7 (Unbound engine/supervision, protection/blocklist, DNS config + TProxy + bloomfilter, security + maintenance, monitoring, migration/cutover) are separate plans listed at the end as the roadmap; each plan carries its own task-level detail. All confirmed requirements (including maintenance, security, TProxy, bloomfilter, migration `--yes`) are in scope for the initial release; network/IP/IPv6 interface/alias settings are not required. The master index is `2026-12-22-yasuradns-v2-master-roadmap.md`.
 
 ## Global Constraints
 
-- Go 1.25, module name `dnsku`, `CGO_ENABLED=0`; frontend is a static build embedded with `go:embed`.
-- Runtime paths: DB `/var/lib/dnsku/dnsku.db`; helper socket `/run/dnsku/helper.sock`; staging `/var/lib/dnsku/staging`; versions `/var/lib/dnsku/versions`; Unbound `/etc/unbound`; CDB `/etc/unbound/db/blacklist.db`; client sets `/etc/client_set` and `/etc/client6_set`.
-- Serving: nginx owns the configured public TLS listener (default `:40443`, cert `/etc/nginx/ssl/trustng.crt`) and proxies to `127.0.0.1:8090`. The Go app binds loopback only.
-- Session cookie name `dnsku_session`; `HttpOnly`, `SameSite=Strict`, `Path=/`; `Secure` unless dev mode.
+- Go 1.25, module name `yasuradns`, `CGO_ENABLED=0`; frontend is a static build embedded with `go:embed`.
+- Runtime paths: DB `/var/lib/yasuradns/yasuradns.db`; helper socket `/run/yasuradns/helper.sock`; staging `/var/lib/yasuradns/staging`; versions `/var/lib/yasuradns/versions`; Unbound `/etc/unbound`; CDB `/etc/unbound/db/blacklist.db`; client sets `/etc/client_set` and `/etc/client6_set`.
+- Serving: nginx owns the configured public TLS listener (default `:40443`, cert `/etc/nginx/ssl/yasuradns.crt`) and proxies to `127.0.0.1:8090`. The Go app binds loopback only.
+- Session cookie name `yasuradns_session`; `HttpOnly`, `SameSite=Strict`, `Path=/`; `Secure` unless dev mode.
 - UI language is Indonesian. All fonts/icons/charts bundled; no CDN requests.
 - No `sh -c`, no command strings built from user input. Privileged work is typed helper operations. `systemctl` is `/usr/bin/systemctl` on these images.
 - Scope split: M1 builds the pipeline, not every feature. All legacy features (maintenance, security, TProxy, bloomfilter, stats, migration) are planned in M2–M7 and are part of the initial release; network/IP/IPv6 interface/alias settings are explicitly not required now. Use the shared schema/API/helper contracts in the master roadmap so later milestones extend M1 without renaming things.
@@ -44,11 +44,11 @@ These are the failure modes most likely to bite, and each gets a test in the tas
 ## File Structure
 
 ```
-dnsku/
+yasuradns/
 ├── go.mod
 ├── Makefile
 ├── README.md
-├── cmd/dnsku/main.go              serve | helper | hashpw subcommands; --dev mode
+├── cmd/yasuradns/main.go              serve | helper | hashpw subcommands; --dev mode
 ├── internal/
 │   ├── config/config.go           flags + env → Config
 │   ├── db/db.go                   open + migrate
@@ -81,9 +81,9 @@ dnsku/
 │   ├── api/config_handlers.go
 │   ├── api/lamanlabuh_handlers.go
 │   └── webui/embed.go             //go:embed dist
-├── systemd/dnsku.service
-├── systemd/dnsku-helper.service
-├── nginx/dnsku.conf
+├── systemd/yasuradns.service
+├── systemd/yasuradns-helper.service
+├── nginx/yasuradns.conf
 ├── install.sh
 ├── docs/runbook.md
 ├── web/
@@ -116,7 +116,7 @@ dnsku/
 
 **Files:**
 - Create: `go.mod`, `.gitignore`, `Makefile`, `README.md`
-- Create: `cmd/dnsku/main.go`
+- Create: `cmd/yasuradns/main.go`
 - Create: `internal/webui/embed.go`, `internal/webui/dist/index.html`
 - Test: `internal/webui/embed_test.go`
 
@@ -127,7 +127,7 @@ dnsku/
 - [ ] **Step 1: Initialise the repo**
 
 ```bash
-cd /root/opencode/dnsku
+cd /root/opencode/yasuradns
 git init -b main
 ```
 
@@ -143,7 +143,7 @@ clone, and the plan commits the built SPA output.
 func TestDistContainsPlaceholderIndex(t *testing.T) {
     b, err := fs.ReadFile(Dist(), "index.html")
     if err != nil { t.Fatal(err) }
-    if !strings.Contains(string(b), "dnsku-placeholder") { t.Fatalf("unexpected index: %s", b) }
+    if !strings.Contains(string(b), "yasuradns-placeholder") { t.Fatalf("unexpected index: %s", b) }
 }
 ```
 
@@ -157,7 +157,7 @@ Expected: FAIL (`undefined: Dist`).
 `go.mod`:
 
 ```
-module dnsku
+module yasuradns
 
 go 1.25
 ```
@@ -183,11 +183,11 @@ func Dist() fs.FS {
 }
 ```
 
-`internal/webui/dist/index.html` must contain the literal `dnsku-placeholder` and a note that `npm run build` replaces it.
+`internal/webui/dist/index.html` must contain the literal `yasuradns-placeholder` and a note that `npm run build` replaces it.
 
-`cmd/dnsku/main.go`: `func main()` prints `dnsku dev` for now; real subcommand parsing arrives in Task 2.
+`cmd/yasuradns/main.go`: `func main()` prints `yasuradns dev` for now; real subcommand parsing arrives in Task 2.
 
-`Makefile` targets: `build` (`CGO_ENABLED=0 go build -o bin/dnsku ./cmd/dnsku`), `test` (`go test ./...`), `web` (`cd web && npm run build`), `fmt` (`gofmt -w .`).
+`Makefile` targets: `build` (`CGO_ENABLED=0 go build -o bin/yasuradns ./cmd/yasuradns`), `test` (`go test ./...`), `web` (`cd web && npm run build`), `fmt` (`gofmt -w .`).
 
 - [ ] **Step 5: Verify**
 
@@ -197,7 +197,7 @@ Expected: PASS.
 - [ ] **Step 6: Commit**
 
 ```bash
-git add . && git commit -m "chore: scaffold dnsku module and embed placeholder"
+git add . && git commit -m "chore: scaffold yasuradns module and embed placeholder"
 ```
 
 ---
@@ -207,7 +207,7 @@ git add . && git commit -m "chore: scaffold dnsku module and embed placeholder"
 **Files:**
 - Create: `internal/config/config.go`
 - Test: `internal/config/config_test.go`
-- Modify: `cmd/dnsku/main.go`
+- Modify: `cmd/yasuradns/main.go`
 
 **Interfaces:**
 - Consumes: nothing.
@@ -215,15 +215,15 @@ git add . && git commit -m "chore: scaffold dnsku module and embed placeholder"
   ```go
   type Config struct {
       Listen       string // default "127.0.0.1:8090"
-      DBPath       string // default "/var/lib/dnsku/dnsku.db"
+      DBPath       string // default "/var/lib/yasuradns/yasuradns.db"
       Root         string // "" in production; temp dir in dev
-      HelperSocket string // default "/run/dnsku/helper.sock"
+      HelperSocket string // default "/run/yasuradns/helper.sock"
       Dev          bool
       Version      string
   }
   func Parse(args []string, getenv func(string) string) (Config, error)
   ```
-  Flags: `--listen`, `--db`, `--root`, `--dev`, `--helper-socket`. Env fallbacks: `DNSKU_LISTEN`, `DNSKU_DB`, `DNSKU_ROOT`, `DNSKU_HELPER_SOCKET`.
+  Flags: `--listen`, `--db`, `--root`, `--dev`, `--helper-socket`. Env fallbacks: `YASURADNS_LISTEN`, `YASURADNS_DB`, `YASURADNS_ROOT`, `YASURADNS_HELPER_SOCKET`.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -231,8 +231,8 @@ git add . && git commit -m "chore: scaffold dnsku module and embed placeholder"
 func TestParseDefaults(t *testing.T) {
     cfg, err := Parse(nil, func(string) string { return "" })
     if err != nil { t.Fatal(err) }
-    if cfg.Listen != "127.0.0.1:8090" || cfg.DBPath != "/var/lib/dnsku/dnsku.db" { t.Fatalf("%+v", cfg) }
-    if cfg.HelperSocket != "/run/dnsku/helper.sock" || cfg.Dev { t.Fatalf("%+v", cfg) }
+    if cfg.Listen != "127.0.0.1:8090" || cfg.DBPath != "/var/lib/yasuradns/yasuradns.db" { t.Fatalf("%+v", cfg) }
+    if cfg.HelperSocket != "/run/yasuradns/helper.sock" || cfg.Dev { t.Fatalf("%+v", cfg) }
 }
 
 func TestParseDevRequiresRoot(t *testing.T) {
@@ -246,16 +246,16 @@ Also: `TestParseFlagsOverrideEnv`, `TestParseRejectsUnknownArg`.
 
 - [ ] **Step 2: Run to see failures** — `go test ./internal/config` → FAIL.
 
-- [ ] **Step 3: Implement `Parse`** using `flag.NewFlagSet("dnsku", flag.ContinueOnError)`, env fallback applied before parsing, `--dev` validation, and absolute-path requirement for `--root` when dev.
+- [ ] **Step 3: Implement `Parse`** using `flag.NewFlagSet("yasuradns", flag.ContinueOnError)`, env fallback applied before parsing, `--dev` validation, and absolute-path requirement for `--root` when dev.
 
-- [ ] **Step 4: Wire `serve` in `cmd/dnsku/main.go`**: `os.Args[1]` switch (`serve`, `helper`, `hashpw`); unknown → usage exit 2. `serve` parses flags, logs the config, and returns; real server arrives in Task 13.
+- [ ] **Step 4: Wire `serve` in `cmd/yasuradns/main.go`**: `os.Args[1]` switch (`serve`, `helper`, `hashpw`); unknown → usage exit 2. `serve` parses flags, logs the config, and returns; real server arrives in Task 13.
 
-- [ ] **Step 5: Verify** — `go test ./internal/config ./cmd/dnsku` → PASS.
+- [ ] **Step 5: Verify** — `go test ./internal/config ./cmd/yasuradns` → PASS.
 
 - [ ] **Step 6: Commit**
 
 ```bash
-git add internal/config cmd/dnsku && git commit -m "feat: runtime config with dev mode"
+git add internal/config cmd/yasuradns && git commit -m "feat: runtime config with dev mode"
 ```
 
 ---
@@ -522,7 +522,7 @@ func TestRenderModuleConfigMatrix(t *testing.T) {
 }
 func TestRenderIsDeterministic(t *testing.T) { /* two calls byte-equal */ }
 func TestRenderRejectsInvalidIP(t *testing.T) { /* error, no map */ }
-func TestRenderWritesStaticHeader(t *testing.T) { /* "# GENERATED BY TRUST-NG CONTROL PLANE" and NO "revision:" line */ }
+func TestRenderWritesStaticHeader(t *testing.T) { /* "# GENERATED BY YASURADNS CONTROL PLANE" and NO "revision:" line */ }
 func TestClassify(t *testing.T) {
     // lamanlabuh-only change → reload
     // dnssec flip → restart with reason "dnssec"
@@ -641,7 +641,7 @@ git add internal/diff go.mod go.sum && git commit -m "feat: config diff preview"
 - [ ] **Step 3: Implement**
 
   1. Read the current `unbound.conf`. If it exists, is non-empty, lacks the
-     `# GENERATED BY TRUST-NG CONTROL PLANE` header, and `!AllowTakeover` →
+     `# GENERATED BY YASURADNS CONTROL PLANE` header, and `!AllowTakeover` →
      return `unmanaged_config_present` before rendering or writing. The API
      surfaces this as 409 with "konfigurasi lama terdeteksi; impor diperlukan".
   2. `activation, err := render.Classify(req.PreviousState, req.State)`; if `none` → return `Result{Activation:"none"}` without touching anything.
@@ -859,7 +859,7 @@ git add internal/api && git commit -m "feat: config lifecycle and lamanlabuh api
 - [ ] **Step 1: Scaffold and install**
 
 ```bash
-cd /root/opencode/dnsku/web
+cd /root/opencode/yasuradns/web
 npm init -y
 npm i react@19 react-dom@19 @tanstack/react-router @tanstack/react-query zod react-hook-form lucide-react sonner cmdk uplot
 npm i -D typescript vite @vitejs/plugin-react tailwindcss @tailwindcss/vite vitest jsdom @testing-library/react @testing-library/jest-dom @types/react @types/react-dom
@@ -969,13 +969,13 @@ git add web && git commit -m "feat: lamanlabuh flow with diff, apply, job log an
 ### Task 18: Dev-mode server wiring and Playwright E2E
 
 **Files:**
-- Modify: `cmd/dnsku/main.go`
+- Modify: `cmd/yasuradns/main.go`
 - Create: `web/playwright.config.ts`, `web/e2e/m1.spec.ts`
 - Test: E2E suite
 
 **Interfaces:**
 - Consumes: everything above.
-- Produces: `dnsku serve --dev --root /tmp/dnsku-dev --listen 127.0.0.1:8090` that creates the DB under root, seeds `admin`/`admin`, uses `SimulatedEnv` + `render.Paths{Root: root}` + `AllowTakeover:true` in-process (no helper socket), and serves the embedded SPA. `npm run e2e` starts it and runs Playwright.
+- Produces: `yasuradns serve --dev --root /tmp/yasuradns-dev --listen 127.0.0.1:8090` that creates the DB under root, seeds `admin`/`admin`, uses `SimulatedEnv` + `render.Paths{Root: root}` + `AllowTakeover:true` in-process (no helper socket), and serves the embedded SPA. `npm run e2e` starts it and runs Playwright.
 
 - [ ] **Step 1: Write the failing E2E**
 
@@ -1006,7 +1006,7 @@ Rollback consistency is proven by the Go tests (`TestVersionApplyRestoresLogical
 - [ ] **Step 3: Implement** the dev wiring and any missing `data-testid`s. Add `npm run e2e` script (`playwright test`); `webServer` in `web/playwright.config.ts` runs, from the `web/` directory:
 
   ```
-  rm -rf /tmp/dnsku-e2e && cd .. && make build && ./bin/dnsku serve --dev --root /tmp/dnsku-e2e --listen 127.0.0.1:8090
+  rm -rf /tmp/yasuradns-e2e && cd .. && make build && ./bin/yasuradns serve --dev --root /tmp/yasuradns-e2e --listen 127.0.0.1:8090
   ```
 
   with `url: "http://127.0.0.1:8090/login"` and `reuseExistingServer: false`.
@@ -1024,22 +1024,22 @@ git add cmd internal web && git commit -m "test: dev mode and end-to-end lamanla
 ### Task 19: Deploy artifacts (systemd, nginx, install.sh, runbook)
 
 **Files:**
-- Create: `systemd/dnsku.service`, `systemd/dnsku-helper.service`, `nginx/dnsku.conf`, `install.sh`, `docs/runbook.md`
+- Create: `systemd/yasuradns.service`, `systemd/yasuradns-helper.service`, `nginx/yasuradns.conf`, `install.sh`, `docs/runbook.md`
 - Create: `internal/deploy/templates_test.go`
 - Modify: `README.md`
 
 **Interfaces:**
 - Consumes: binary from `make build`.
-- Produces: a Debian 12 install path with `dnsku` user (group `unbound`), dirs, helper token, systemd units, nginx vhost, and the cutover/rollback procedure from the spec §13.2.
+- Produces: a Debian 12 install path with `yasuradns` user (group `unbound`), dirs, helper token, systemd units, nginx vhost, and the cutover/rollback procedure from the spec §13.2.
 
 - [ ] **Step 1: Write the units and vhost**
 
-  - `dnsku.service`: `User=dnsku`, `Group=unbound`, `ExecStart=/usr/local/sbin/dnsku serve`, `Restart=always`, `NoNewPrivileges=true`, `ProtectSystem=strict`, `ReadWritePaths=/var/lib/dnsku`, `Environment=DNSKU_LISTEN=127.0.0.1:8090`.
-  - `dnsku-helper.service`: root, `ExecStart=/usr/local/sbin/dnsku helper --socket /run/dnsku/helper.sock --token-file /run/dnsku/helper.token`, `Restart=always`, `RuntimeDirectory=dnsku`.
-  - `nginx/dnsku.conf`: `listen 40443 ssl`, cert `/etc/nginx/ssl/trustng.crt`, `location /` → `http://127.0.0.1:8090` with `proxy_http_version 1.1`, `proxy_set_header Connection ""`, `proxy_buffering off`, `proxy_read_timeout 3600s`, `X-Forwarded-*`, security headers; keep the legacy `/munin/` block commented with a note.
-  - `install.sh`: idempotent, `set -euo pipefail`, creates user/dirs, token (`openssl rand -hex 32`, 0640 root:unbound), copies binary, installs units, installs the vhost to `sites-available/dnsku` + optional `:40444` staging block, `nginx -t`, prints URLs and the cert fingerprint. Certificate handling: if `/etc/nginx/ssl/trustng.crt` is missing **or has no SAN extension**, back it up and regenerate a self-signed SAN cert (hostname + all local IPs); keep an existing cert that already has SANs. It must not delete `/var/www/manage` and must not enable the cutover vhost by default.
+  - `yasuradns.service`: `User=yasuradns`, `Group=unbound`, `ExecStart=/usr/local/sbin/yasuradns serve`, `Restart=always`, `NoNewPrivileges=true`, `ProtectSystem=strict`, `ReadWritePaths=/var/lib/yasuradns`, `Environment=YASURADNS_LISTEN=127.0.0.1:8090`.
+  - `yasuradns-helper.service`: root, `ExecStart=/usr/local/sbin/yasuradns helper --socket /run/yasuradns/helper.sock --token-file /run/yasuradns/helper.token`, `Restart=always`, `RuntimeDirectory=yasuradns`.
+  - `nginx/yasuradns.conf`: `listen 40443 ssl`, cert `/etc/nginx/ssl/yasuradns.crt`, `location /` → `http://127.0.0.1:8090` with `proxy_http_version 1.1`, `proxy_set_header Connection ""`, `proxy_buffering off`, `proxy_read_timeout 3600s`, `X-Forwarded-*`, security headers; keep the legacy `/munin/` block commented with a note.
+  - `install.sh`: idempotent, `set -euo pipefail`, creates user/dirs, token (`openssl rand -hex 32`, 0640 root:unbound), copies binary, installs units, installs the vhost to `sites-available/yasuradns` + optional `:40444` staging block, `nginx -t`, prints URLs and the cert fingerprint. Certificate handling: if `/etc/nginx/ssl/yasuradns.crt` is missing **or has no SAN extension**, back it up and regenerate a self-signed SAN cert (hostname + all local IPs); keep an existing cert that already has SANs. It must not delete `/var/www/manage` and must not enable the cutover vhost by default.
 
-- [ ] **Step 2: Write the failing verification test** — a Go test `internal/deploy/templates_test.go` that locates the repo root via `runtime.Caller`, parses `nginx/dnsku.conf` for the required directives and `systemd/*.service` for `User=`/`ExecStart=`/`Restart=`, and asserts `install.sh` contains `set -euo pipefail` and never `rm -rf /var/www` (guard against destructive edits).
+- [ ] **Step 2: Write the failing verification test** — a Go test `internal/deploy/templates_test.go` that locates the repo root via `runtime.Caller`, parses `nginx/yasuradns.conf` for the required directives and `systemd/*.service` for `User=`/`ExecStart=`/`Restart=`, and asserts `install.sh` contains `set -euo pipefail` and never `rm -rf /var/www` (guard against destructive edits).
 
 - [ ] **Step 3: Run to fail** — `go test ./internal/deploy` → FAIL.
 
@@ -1063,14 +1063,14 @@ git add systemd nginx install.sh docs README.md internal/deploy && git commit -m
 
 ## Milestone Roadmap (task-level plans)
 
-The master index is `2026-12-22-dnsku-v2-master-roadmap.md`. Each milestone has its own task-level plan:
+The master index is `2026-12-22-yasuradns-v2-master-roadmap.md`. Each milestone has its own task-level plan:
 
-- **M2 — Unbound engine & supervision:** `2026-12-22-dnsku-m2-unbound-engine-supervision.md` — reproducible patched Unbound 1.26 build (`filter-database` + bloomfilter), installer verification, systemd `Restart=always` supervision, crash evidence/events, health integration.
-- **M3 — Protection & blocklist:** `2026-12-22-dnsku-m3-protection-blocklist.md` — whitelist, manual blacklist (domain + URL), sources, Go CDB builder/reader, validate-before-swap + `.prev` rollback, Trust DB exact lookup + capped keyword search, blocklist update job/UI.
-- **M4 — DNS config, TProxy, bloomfilter:** `2026-12-22-dnsku-m4-dns-tproxy-bloomfilter.md` — client ACL + kernel-verified nftables, forwarders/resolvers/hosts, options (SafeSearch/SafeSearch RPZ/DNSSEC/SNMP/do-ip6/cache/query streaming), full TProxy + routing table 100 persistence, bloomfilter options + zone list, DNS Inspector.
-- **M5 — Security & maintenance:** `2026-12-22-dnsku-m5-security-maintenance.md` — users/roles, optional TOTP 2FA, profile, fail2ban SSH jail, login-lockout list, guarded web/SSH port changes, Maintenance (reload, restart Unbound, update blacklist, repair graph, safe reset, separate reboot).
-- **M6 — Monitoring & activity:** `2026-12-22-dnsku-m6-monitoring.md` — metrics sampler/rollups, reorganised statistics charts/counters, live clients, Permintaan/live requests, Aktivitas timeline, dashboard charts.
-- **M7 — Import, migration & cutover:** `2026-12-22-dnsku-m7-migration-cutover.md` — legacy importer, live config seeding incl. production cache/bloomfilter, `dnsku migrate` semi-auto + `--yes`, backup/rollback, final installer/cutover/runbook/smoke checklist.
+- **M2 — Unbound engine & supervision:** `2026-12-22-yasuradns-m2-unbound-engine-supervision.md` — reproducible patched Unbound 1.26 build (`filter-database` + bloomfilter), installer verification, systemd `Restart=always` supervision, crash evidence/events, health integration.
+- **M3 — Protection & blocklist:** `2026-12-22-yasuradns-m3-protection-blocklist.md` — whitelist, manual blacklist (domain + URL), sources, Go CDB builder/reader, validate-before-swap + `.prev` rollback, Trust DB exact lookup + capped keyword search, blocklist update job/UI.
+- **M4 — DNS config, TProxy, bloomfilter:** `2026-12-22-yasuradns-m4-dns-tproxy-bloomfilter.md` — client ACL + kernel-verified nftables, forwarders/resolvers/hosts, options (SafeSearch/SafeSearch RPZ/DNSSEC/SNMP/do-ip6/cache/query streaming), full TProxy + routing table 100 persistence, bloomfilter options + zone list, DNS Inspector.
+- **M5 — Security & maintenance:** `2026-12-22-yasuradns-m5-security-maintenance.md` — users/roles, optional TOTP 2FA, profile, fail2ban SSH jail, login-lockout list, guarded web/SSH port changes, Maintenance (reload, restart Unbound, update blacklist, repair graph, safe reset, separate reboot).
+- **M6 — Monitoring & activity:** `2026-12-22-yasuradns-m6-monitoring.md` — metrics sampler/rollups, reorganised statistics charts/counters, live clients, Permintaan/live requests, Aktivitas timeline, dashboard charts.
+- **M7 — Import, migration & cutover:** `2026-12-22-yasuradns-m7-migration-cutover.md` — legacy importer, live config seeding incl. production cache/bloomfilter, `yasuradns migrate` semi-auto + `--yes`, backup/rollback, final installer/cutover/runbook/smoke checklist.
 
 ## Self-Review Notes
 

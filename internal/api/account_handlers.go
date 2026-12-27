@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"time"
 
-	"dnsku/internal/auth"
-	"dnsku/internal/httpx"
+	"yasuradns/internal/auth"
+	"yasuradns/internal/httpx"
 )
 
 const (

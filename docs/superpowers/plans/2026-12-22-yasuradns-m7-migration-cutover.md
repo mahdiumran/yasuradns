@@ -1,18 +1,18 @@
-# TRUST-NG v2 M7 — Legacy Import, Migration & Cutover Implementation Plan
+# YasuraDNS v2 M7 — Legacy Import, Migration & Cutover Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans. Steps use checkbox syntax (`- [ ]`). Every task ends with passing tests and one commit.
 
-**Goal:** Finish the initial release with a safe one-time importer from the legacy TRUST-NG panel, live Unbound config seeding (production baseline incl. bloomfilter when supported), `dnsku migrate` semi-automatic + `--yes` workflows with backup/rollback, import UI wizard, finalized installer/nginx/systemd artifacts, runbook, and the on-box smoke checklist.
+**Goal:** Finish the initial release with a safe one-time importer from the legacy panel, live Unbound config seeding (production baseline incl. bloomfilter when supported), `yasuradns migrate` semi-automatic + `--yes` workflows with backup/rollback, import UI wizard, finalized installer/nginx/systemd artifacts, runbook, and the on-box smoke checklist.
 
-**Architecture:** Read-only importer scans `/var/www/manage` and `/var/lib/trustng-auth/auth.db` (with `.htpasswd` fallback) into an `import_reports` row plus a draft revision; modeled directives are generated from imported state while unmodeled `unbound.conf` content is preserved verbatim in `panel-custom.conf` with duplicate stripping and a report. `dnsku migrate` orchestrates scan → report → confirm → backup tarball → import → optional apply, and `--yes` runs unattended with the same backup/rollback guarantees. Legacy files are never modified or deleted; cutover is an nginx vhost switch with a documented rollback.
+**Architecture:** Read-only importer scans `/var/www/manage` and `/var/lib/trustng-auth/auth.db` (with `.htpasswd` fallback) into an `import_reports` row plus a draft revision; modeled directives are generated from imported state while unmodeled `unbound.conf` content is preserved verbatim in `panel-custom.conf` with duplicate stripping and a report. `yasuradns migrate` orchestrates scan → report → confirm → backup tarball → import → optional apply, and `--yes` runs unattended with the same backup/rollback guarantees. Legacy files are never modified or deleted; cutover is an nginx vhost switch with a documented rollback.
 
-**Spec:** `docs/superpowers/specs/2026-11-26-trustng-dnsku-control-plane-design.md` (§2 legacy facts, §8.7, §9, §10, §11 Impor, §12, §13, §14, §15, §16, §17)
-**Master roadmap:** `docs/superpowers/plans/2026-12-22-dnsku-v2-master-roadmap.md`
+**Spec:** `docs/superpowers/specs/2026-11-26-yasuradns-control-plane-design.md` (§2 legacy facts, §8.7, §9, §10, §11 Impor, §12, §13, §14, §15, §16, §17)
+**Master roadmap:** `docs/superpowers/plans/2026-12-22-yasuradns-v2-master-roadmap.md`
 **Depends on:** M1–M6. Legacy `/root/opencode/manage` is **reference only**; copy fixtures into this repo, never edit the reference tree.
 
 ## Scope
 
-M7 owns the importer scanner + mapping, live `unbound.conf` seeding, `dnsku migrate` CLI (semi-auto + `--yes`), backup/restore operations, import APIs/UI wizard, final installer/cutover artifacts, runbook/README, and the final on-box smoke verification. It does not re-implement M1–M6 features; it references and wires them.
+M7 owns the importer scanner + mapping, live `unbound.conf` seeding, `yasuradns migrate` CLI (semi-auto + `--yes`), backup/restore operations, import APIs/UI wizard, final installer/cutover artifacts, runbook/README, and the final on-box smoke verification. It does not re-implement M1–M6 features; it references and wires them.
 
 ## Review Focus
 
@@ -41,14 +41,14 @@ internal/backup/backup.go            # create/verify/restore tarballs
 internal/backup/backup_test.go
 internal/helper/ops_import.go        # import.scan/import.apply/backup.create/backup.restore
 internal/helper/ops_import_test.go
-cmd/dnsku/migrate.go                 # `dnsku migrate [--yes] [--apply] [--report json]`
-cmd/dnsku/migrate_test.go
+cmd/yasuradns/migrate.go                 # `yasuradns migrate [--yes] [--apply] [--report json]`
+cmd/yasuradns/migrate_test.go
 internal/api/import_handlers.go      # /api/import/scan, /apply, /migrate
 internal/api/import_handlers_test.go
 web/src/routes/import.tsx            # wizard UI
 web/src/components/import/{ScanReport,ConflictReview,CustomSnippet,MigrationStatus}.tsx
 web/e2e/import.spec.ts
-deploy/nginx/dnsku.conf              # default 40443, SSE buffering off, /munin/ block
+deploy/nginx/yasuradns.conf              # default 40443, SSE buffering off, /munin/ block
 deploy/nginx/cutover-40444.conf      # temporary cutover vhost
 deploy/install.sh                    # final idempotent installer (replaces/extends M1 template)
 deploy/uninstall-rollback.md         # cutover rollback steps (documentation cross-ref)
@@ -146,7 +146,7 @@ git add internal/import && git commit -m "feat: map legacy config, options and u
 
 - [ ] **Step 1: Write failing tests** — production fixture seeds all cache/flags/auth-zones/bloomfilter into settings; legacy fixture unmodeled directives preserved verbatim; modeled directives removed from snippet and listed in report; duplicate `forward-zone`/`local-zone` in snippet vs generated? (conflict handling documented); bloomfilter options dropped+warned when engine lacks support; memory estimate warning/failure threshold; fresh default template doesn't include locked binary references; `unbound-checkconf` fake validates generated config (no duplicate errors).
 - [ ] **Step 2: Run to fail.**
-- [ ] **Step 3: Implement** conf parser (block-aware, includes followed read-only up to bounded depth for seeding; writes only to new dnsku files), baseline template constants, snippet generator, memory estimator. Add golden tests for generated `unbound.conf`/snippet pair.
+- [ ] **Step 3: Implement** conf parser (block-aware, includes followed read-only up to bounded depth for seeding; writes only to new yasuradns files), baseline template constants, snippet generator, memory estimator. Add golden tests for generated `unbound.conf`/snippet pair.
 - [ ] **Step 4: Verify** — `go test ./internal/import -race`.
 - [ ] **Step 5: Commit**
 
@@ -191,7 +191,7 @@ git add internal/import internal/helper && git commit -m "feat: import apply int
 - Test: `internal/helper/ops_backup_test.go`
 
 **Interfaces:**
-- Consumes: `/var/www/manage`, legacy auth DB, `/etc/unbound`, dnsku `/var/lib/dnsku` files, sqlite DB, nginx vhosts, systemd state.
+- Consumes: `/var/www/manage`, legacy auth DB, `/etc/unbound`, yasuradns `/var/lib/yasuradns` files, sqlite DB, nginx vhosts, systemd state.
 - Produces:
   ```go
   type Manifest struct { CreatedAt time.Time; Version string; Items []BackupItem; sha256 string }
@@ -199,7 +199,7 @@ git add internal/import internal/helper && git commit -m "feat: import apply int
   func Verify(ctx context.Context, archivePath string) error // manifest + checksums
   func Restore(ctx context.Context, archivePath string, opts RestoreOptions) (RestoreResult, error)
   ```
-  Helper ops `backup.create`, `backup.restore` (typed, explicit confirm for restore). Backup tarball contains legacy webroot, `/etc/unbound` snapshot, legacy auth DB, dnsku DB/config, current managed files, and vhost/timer state; written atomically with fsync; never deletes originals.
+  Helper ops `backup.create`, `backup.restore` (typed, explicit confirm for restore). Backup tarball contains legacy webroot, `/etc/unbound` snapshot, legacy auth DB, yasuradns DB/config, current managed files, and vhost/timer state; written atomically with fsync; never deletes originals.
 
 - [ ] **Step 1: Write failing tests** — create includes all expected items into temp archive; verify detects corruption/missing item; restore into temp root reproduces files byte-for-byte and does not delete newer unrelated files; restore requires typed confirm; backup creation failure aborts migration; checksum/manifest validated; no shell (tar via Go archive/tar).
 - [ ] **Step 2: Run to fail.**
@@ -213,11 +213,11 @@ git add internal/backup internal/helper && git commit -m "feat: backup manifest,
 
 ---
 
-### Task 6: `dnsku migrate` CLI orchestration (semi-auto + `--yes`)
+### Task 6: `yasuradns migrate` CLI orchestration (semi-auto + `--yes`)
 
 **Files:**
 - Create: `internal/migrate/migrate.go`, `internal/migrate/migrate_test.go`
-- Create: `cmd/dnsku/migrate.go`, `cmd/dnsku/migrate_test.go`
+- Create: `cmd/yasuradns/migrate.go`, `cmd/yasuradns/migrate_test.go`
 
 **Interfaces:**
 - Consumes: `import.Scan/Map/Seed`, `backup.Create`, `import.ApplyToDraft`, apply pipeline (optional `--apply`), helper client.
@@ -231,12 +231,12 @@ git add internal/backup internal/helper && git commit -m "feat: backup manifest,
 
 - [ ] **Step 1: Write failing tests** — semi-auto prompts and aborts cleanly on "no"; `--yes` runs unattended but backup happens first (assert order via fakes); backup failure stops before import; import failure leaves legacy untouched and exits error; `--dry-run` writes nothing; `--apply` invokes pipeline and reports rollback hint on apply failure; JSON report output valid; exit codes (`0` success, non-zero failure/abort documented); idempotence guard.
 - [ ] **Step 2: Run to fail.**
-- [ ] **Step 3: Implement** CLI with injectable IO/fakes, ordered steps, report rendering, rollback hint referencing backup path. Wire `dnsku migrate` subcommand flags `--yes --apply --dry-run --report --backup-dir`.
-- [ ] **Step 4: Verify** — `go test ./internal/migrate ./cmd/dnsku -race`.
+- [ ] **Step 3: Implement** CLI with injectable IO/fakes, ordered steps, report rendering, rollback hint referencing backup path. Wire `yasuradns migrate` subcommand flags `--yes --apply --dry-run --report --backup-dir`.
+- [ ] **Step 4: Verify** — `go test ./internal/migrate ./cmd/yasuradns -race`.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add internal/migrate cmd && git commit -m "feat: dnsku migrate CLI with backup, --yes and rollback reporting"
+git add internal/migrate cmd && git commit -m "feat: yasuradns migrate CLI with backup, --yes and rollback reporting"
 ```
 
 ---
@@ -274,14 +274,14 @@ git add internal/api web && git commit -m "feat: import APIs and migration wizar
 
 **Files:**
 - Create/Modify: `deploy/install.sh` (from M1 scaffold, final idempotent installer)
-- Create: `deploy/nginx/dnsku.conf`, `deploy/nginx/cutover-40444.conf`
-- Modify: `systemd/*` (dnsku.service, dnsku-helper.service, metrics/blocklist timers, unbound drop-in, tproxy routing unit)
+- Create: `deploy/nginx/yasuradns.conf`, `deploy/nginx/cutover-40444.conf`
+- Modify: `systemd/*` (yasuradns.service, yasuradns-helper.service, metrics/blocklist timers, unbound drop-in, tproxy routing unit)
 - Modify: `internal/deploy/templates_test.go` and add script tests
 - Create: `deploy/cutover.md` (or section in runbook)
 
 **Interfaces:**
 - Consumes: all prior milestones' artifacts/ops.
-- Produces idempotent installer steps: build/install verified patched Unbound via `build-unbound.sh` (M2), create `dnsku` user/group `unbound`, dirs, helper token, install units/timers, enable nftables service, install fail2ban template (inactive until configured), install nginx vhost templates (default `:40443` respecting current `web_port` setting post-install, `/munin/` block retained, SSE location buffering off), SAN cert upgrade with fingerprint print, temporary `:40444` cutover vhost helper script, `dnsku migrate` invocation guidance. `--dir` temp-root support for tests; never deletes legacy files.
+- Produces idempotent installer steps: build/install verified patched Unbound via `build-unbound.sh` (M2), create `yasuradns` user/group `unbound`, dirs, helper token, install units/timers, enable nftables service, install fail2ban template (inactive until configured), install nginx vhost templates (default `:40443` respecting current `web_port` setting post-install, `/munin/` block retained, SSE location buffering off), SAN cert upgrade with fingerprint print, temporary `:40444` cutover vhost helper script, `yasuradns migrate` invocation guidance. `--dir` temp-root support for tests; never deletes legacy files.
 
 - [ ] **Step 1: Write failing template/script tests** — nginx template: listen 40443 default (and templated port), TLS cert paths, proxy to 127.0.0.1:8090, `/api/stats/stream` & SSE `proxy_buffering off`, `/munin/` preserved, security headers/CSP, forwarded-header trust loopback; cutover vhost 40444 same cert; installer idempotent (`--dir` temp root run twice passes), enables nftables, installs supervision drop-in, fails when binary lacks directives, does not delete legacy paths (assert preserved), rollback documentation present; `bash -n`/`shellcheck`.
 - [ ] **Step 2: Run to fail.**
@@ -301,7 +301,7 @@ git add deploy systemd internal/deploy && git commit -m "feat: final installer, 
 - Create: `docs/runbook.md`, `README.md`, `scripts/smoke/onbox.sh`
 - Modify: spec cross-refs if anything drifted (docs only)
 
-- [ ] **Step 1: Write docs** — architecture overview, prerequisites (Go 1.25, Debian 12, nginx, fail2ban optional), build/test commands, installer + cutover steps (temporary 40444 → vhost switch → remove temp → disable legacy timers + stop php8.2-fpm), `dnsku migrate` semi-auto/`--yes`/rollback, engine build/verify/update, CDB validate/swap/fallback + retention, TProxy table 100 semantics/ownership, bloomfilter memory/syntax, security port-change/fail2ban/2FA recovery, metrics retention/SSE/streaming, troubleshooting (Unbound crash supervision, nft verification, lockout), rollback matrix (never delete legacy files).
+- [ ] **Step 1: Write docs** — architecture overview, prerequisites (Go 1.25, Debian 12, nginx, fail2ban optional), build/test commands, installer + cutover steps (temporary 40444 → vhost switch → remove temp → disable legacy timers + stop php8.2-fpm), `yasuradns migrate` semi-auto/`--yes`/rollback, engine build/verify/update, CDB validate/swap/fallback + retention, TProxy table 100 semantics/ownership, bloomfilter memory/syntax, security port-change/fail2ban/2FA recovery, metrics retention/SSE/streaming, troubleshooting (Unbound crash supervision, nft verification, lockout), rollback matrix (never delete legacy files).
 - [ ] **Step 2: Write smoke script** — non-destructive/simulated checks or documented manual checklist covering spec §15: apply safe + rollback, CDB validation/swap/fallback, nftables kernel verification, TProxy redirected query + skip sets + v4/v6 route persistence, bloomfilter restart/health, Unbound kill auto-restart + event, fail2ban unban/whitelist/settings, web/SSH port change verify/rollback, reset scope/admin password preserved, reboot separate confirm, 2FA/roles, stats/SSE/live clients, migration backup/`--yes`/rollback.
 - [ ] **Step 3: Run full verification suite**
 
@@ -315,7 +315,7 @@ cd web && npm test && npm run build && npm run e2e
 - [ ] **Step 4: Commit**
 
 ```bash
-git add docs README.md scripts && git commit -m "docs: TRUST-NG v2 runbook, README and on-box smoke checklist"
+git add docs README.md scripts && git commit -m "docs: YasuraDNS v2 runbook, README and on-box smoke checklist"
 ```
 
 ---
@@ -326,4 +326,4 @@ git add docs README.md scripts && git commit -m "docs: TRUST-NG v2 runbook, READ
 - **Failure modes covered:** stale `.htpasswd`, duplicate directives/checkconf failure, unsupported bloomfilter, destructive overwrite prevention, legacy modification/deletion prevention, `--yes` backup-first, partial migration rollback, cutover lockout/rollback, memory warnings, idempotence.
 - **Coupling:** consumes M1–M6 ops/pipelines; does not reimplement them.
 
-**Definition of done:** importer/scanner/mapper/seeder tested with copied fixtures; `dnsku migrate` semi-auto and `--yes` safely backup/import/apply with rollback; import API/UI wizard works; installer/nginx/systemd artifacts finalized and idempotent with SSE/no-CDN/CSP checks; runbook/README exist; full build/vet/test/web e2e + script lint pass and on-box smoke checklist is complete/documented.
+**Definition of done:** importer/scanner/mapper/seeder tested with copied fixtures; `yasuradns migrate` semi-auto and `--yes` safely backup/import/apply with rollback; import API/UI wizard works; installer/nginx/systemd artifacts finalized and idempotent with SSE/no-CDN/CSP checks; runbook/README exist; full build/vet/test/web e2e + script lint pass and on-box smoke checklist is complete/documented.

@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"dnsku/internal/configstate"
+	"yasuradns/internal/configstate"
 )
 
 var boolKeys = []string{

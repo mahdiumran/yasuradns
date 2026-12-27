@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"dnsku/internal/apply"
-	"dnsku/internal/auth"
-	"dnsku/internal/blocklist"
-	"dnsku/internal/configstate"
-	"dnsku/internal/helper"
-	"dnsku/internal/render"
+	"yasuradns/internal/apply"
+	"yasuradns/internal/auth"
+	"yasuradns/internal/blocklist"
+	"yasuradns/internal/configstate"
+	"yasuradns/internal/helper"
+	"yasuradns/internal/render"
 )
 
 // maintEnv wraps SimulatedEnv with failure hooks.

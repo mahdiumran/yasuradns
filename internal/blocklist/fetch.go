@@ -47,7 +47,7 @@ type Fetcher struct {
 
 func envAllowedHosts() map[string]bool {
 	out := map[string]bool{KomdigiSourceHost: true}
-	if v := strings.TrimSpace(os.Getenv("DNSKU_BLOCKLIST_ALLOWED_HOSTS")); v != "" {
+	if v := strings.TrimSpace(os.Getenv("YASURADNS_BLOCKLIST_ALLOWED_HOSTS")); v != "" {
 		for _, h := range strings.Split(v, ",") {
 			h = strings.ToLower(strings.TrimSpace(h))
 			if h != "" {

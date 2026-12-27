@@ -8,11 +8,11 @@ import (
 	"net/http"
 	"strings"
 
-	"dnsku/internal/auth"
-	"dnsku/internal/configstate"
-	"dnsku/internal/engine"
-	"dnsku/internal/httpx"
-	"dnsku/internal/render"
+	"yasuradns/internal/auth"
+	"yasuradns/internal/configstate"
+	"yasuradns/internal/engine"
+	"yasuradns/internal/httpx"
+	"yasuradns/internal/render"
 )
 
 var optionKeys = []string{"dnssec", "safesearch", "do_ip6", "refuse_any", "query_streaming_enabled", "extended_statistics", "tproxy_enabled", "snmp_enabled", "val_permissive_mode", "local_root_zones", "cache_msg", "cache_rrset", "cache_key", "cache_neg", "cache_infra", "bloomfilter_size", "bloomfilter_interval", "bloomfilter_threshold", "bloomfilter_ratelimit"}

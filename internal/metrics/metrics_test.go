@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"dnsku/internal/db"
+	"yasuradns/internal/db"
 )
 
 func openDB(t *testing.T) *sql.DB {

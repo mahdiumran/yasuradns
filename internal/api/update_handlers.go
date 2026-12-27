@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"time"
 
-	"dnsku/internal/auth"
-	"dnsku/internal/helper"
-	"dnsku/internal/httpx"
-	"dnsku/internal/update"
+	"yasuradns/internal/auth"
+	"yasuradns/internal/helper"
+	"yasuradns/internal/httpx"
+	"yasuradns/internal/update"
 )
 
 const updateConfirmPhrase = "UPDATE"

@@ -17,7 +17,7 @@ import (
 	"syscall"
 	"time"
 
-	"dnsku/internal/cdb"
+	"yasuradns/internal/cdb"
 )
 
 type SwapRequest struct {
@@ -171,7 +171,7 @@ func writeTempCopy(src, dir string, uid, gid int, mode os.FileMode) (string, str
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return "", "", err
 	}
-	tmp, err := os.CreateTemp(dir, ".dnsku-cdb-*")
+	tmp, err := os.CreateTemp(dir, ".yasuradns-cdb-*")
 	if err != nil {
 		return "", "", err
 	}

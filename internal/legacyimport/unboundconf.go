@@ -11,9 +11,9 @@ import (
 	"slices"
 	"strings"
 
-	"dnsku/internal/configstate"
-	"dnsku/internal/engine"
-	"dnsku/internal/render"
+	"yasuradns/internal/configstate"
+	"yasuradns/internal/engine"
+	"yasuradns/internal/render"
 )
 
 const (

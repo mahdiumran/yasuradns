@@ -1,4 +1,4 @@
-# TRUST-NG v2 M3 — Protection & Blocklist Implementation Plan
+# YasuraDNS v2 M3 — Protection & Blocklist Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans. Check off tasks as you go; each task ends with passing tests and one commit.
 
@@ -6,8 +6,8 @@
 
 **Architecture:** Protection state lives in SQLite and renders `whitelist.conf`, local blacklist merge, and the CDB. The helper performs typed, ordered CDB operations: build staging → validate → snapshot active to `blacklist.db.prev` → atomic swap → post-swap probe → restore `.prev` + evidence on failure. All operations stream job logs over SSE and record audit/events.
 
-**Spec:** `docs/superpowers/specs/2026-11-26-trustng-dnsku-control-plane-design.md` (§8.2–§8.5, §9, §10, §11, §15)
-**Master roadmap:** `docs/superpowers/plans/2026-12-22-dnsku-v2-master-roadmap.md`
+**Spec:** `docs/superpowers/specs/2026-11-26-yasuradns-control-plane-design.md` (§8.2–§8.5, §9, §10, §11, §15)
+**Master roadmap:** `docs/superpowers/plans/2026-12-22-yasuradns-v2-master-roadmap.md`
 **Depends on:** M1 (pipeline/API/jobs), M2 (patched engine/checkconf support).
 
 ## Scope
@@ -233,7 +233,7 @@ git add internal/blocklist internal/api internal/protection && git commit -m "fe
   type RunOptions struct {
       Sources []BlocklistSource
       LocalBlacklist []BlacklistEntry
-      SourceCachePath string // /var/lib/dnsku/blocklist/source.norm
+      SourceCachePath string // /var/lib/yasuradns/blocklist/source.norm
       StagingDir, CDBTarget, CDBPrev string
       MinDomains, MinBytes, AntiShrinkPct int
       Fetch bool

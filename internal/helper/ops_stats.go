@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"dnsku/internal/metrics"
+	"yasuradns/internal/metrics"
 )
 
 const (

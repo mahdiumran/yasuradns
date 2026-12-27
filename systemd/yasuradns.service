@@ -1,31 +1,31 @@
 [Unit]
-Description=YasuraDNS Control Plane web service (dnsku)
-Documentation=file:///usr/local/share/doc/dnsku/runbook.md
-After=network-online.target dnsku-helper.service
-Wants=network-online.target dnsku-helper.service
+Description=YasuraDNS Control Plane web service
+Documentation=file:///usr/local/share/doc/yasuradns/runbook.md
+After=network-online.target yasuradns-helper.service
+Wants=network-online.target yasuradns-helper.service
 
 [Service]
 Type=simple
-User=dnsku
+User=yasuradns
 Group=unbound
-# Reads /run/dnsku/helper.token and connects to the helper socket.
-SupplementaryGroups=dnsku-helper
-ExecStart=/usr/local/sbin/dnsku serve
+# Reads /run/yasuradns/helper.token and connects to the helper socket.
+SupplementaryGroups=yasuradns-helper
+ExecStart=/usr/local/sbin/yasuradns serve
 Restart=always
 RestartSec=3
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
-ReadWritePaths=/var/lib/dnsku
+ReadWritePaths=/var/lib/yasuradns
 # Unix socket: nginx (www-data) is recognised by peer uid, so a local user cannot
 # spoof X-Forwarded-For the way a loopback TCP port would allow.
-Environment=DNSKU_LISTEN=unix:/run/dnsku-web/web.sock
-RuntimeDirectory=dnsku-web
+Environment=YASURADNS_LISTEN=unix:/run/yasuradns-web/web.sock
+RuntimeDirectory=yasuradns-web
 RuntimeDirectoryMode=0755
-Environment=DNSKU_DB=/var/lib/dnsku/dnsku.db
-Environment=DNSKU_HELPER_SOCKET=/run/dnsku/helper.sock
-Environment=DNSKU_HELPER_TOKEN=/run/dnsku/helper.token
+Environment=YASURADNS_DB=/var/lib/yasuradns/yasuradns.db
+Environment=YASURADNS_HELPER_SOCKET=/run/yasuradns/helper.sock
+Environment=YASURADNS_HELPER_TOKEN=/run/yasuradns/helper.token
 # Soft heap cap: GC works harder instead of growing past this during 10M-domain blocklist builds.
 Environment=GOMEMLIMIT=2GiB
 # The generated SQLite schema owns its on-disk state; keep the DB writable only

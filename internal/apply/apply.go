@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"dnsku/internal/configstate"
-	"dnsku/internal/engine"
-	"dnsku/internal/render"
+	"yasuradns/internal/configstate"
+	"yasuradns/internal/engine"
+	"yasuradns/internal/render"
 )
 
 // Error carries a stable problem code for HTTP mapping.
@@ -110,7 +110,7 @@ func New(env Env, opts Options) *Service {
 		opts.SystemctlBin = "/usr/bin/systemctl"
 	}
 	if opts.StagingDir == "" {
-		opts.StagingDir = "/run/dnsku/staging"
+		opts.StagingDir = "/run/yasuradns/staging"
 	}
 	if opts.Now == nil {
 		opts.Now = env.Now
@@ -318,7 +318,7 @@ func (s *Service) Apply(ctx context.Context, req Request, emit func(Step)) (Resu
 				res.Health = "failed"
 				return res, err
 			}
-			emitStep("nft", "ok", "kernel trustng_dns terverifikasi", start, nil)
+			emitStep("nft", "ok", "kernel yasuradns_dns terverifikasi", start, nil)
 		}
 		if tproxyChanged {
 			var steps []Step

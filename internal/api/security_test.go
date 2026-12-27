@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"dnsku/internal/auth"
+	"yasuradns/internal/auth"
 )
 
 func (e *testEnv) seedFailures(t *testing.T, ip string, n int, ok bool) {

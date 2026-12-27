@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"dnsku/internal/cdb"
+	"yasuradns/internal/cdb"
 )
 
 func TestTrustLookupMalformedActiveCDBReportsLookupError(t *testing.T) {

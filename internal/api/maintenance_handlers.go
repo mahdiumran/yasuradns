@@ -8,12 +8,12 @@ import (
 	"strconv"
 	"time"
 
-	"dnsku/internal/audit"
-	"dnsku/internal/auth"
-	"dnsku/internal/helper"
-	"dnsku/internal/httpx"
-	"dnsku/internal/maintenance"
-	"dnsku/internal/metrics"
+	"yasuradns/internal/audit"
+	"yasuradns/internal/auth"
+	"yasuradns/internal/helper"
+	"yasuradns/internal/httpx"
+	"yasuradns/internal/maintenance"
+	"yasuradns/internal/metrics"
 )
 
 const (

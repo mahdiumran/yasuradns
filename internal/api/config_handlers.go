@@ -16,16 +16,16 @@ import (
 	"strings"
 	"time"
 
-	"dnsku/internal/apply"
-	"dnsku/internal/audit"
-	"dnsku/internal/auth"
-	"dnsku/internal/authz"
-	"dnsku/internal/configstate"
-	"dnsku/internal/diff"
-	"dnsku/internal/httpx"
-	"dnsku/internal/jobs"
-	"dnsku/internal/legacyimport"
-	"dnsku/internal/render"
+	"yasuradns/internal/apply"
+	"yasuradns/internal/audit"
+	"yasuradns/internal/auth"
+	"yasuradns/internal/authz"
+	"yasuradns/internal/configstate"
+	"yasuradns/internal/diff"
+	"yasuradns/internal/httpx"
+	"yasuradns/internal/jobs"
+	"yasuradns/internal/legacyimport"
+	"yasuradns/internal/render"
 )
 
 func encodeFiles(files map[string][]byte) map[string]string {
@@ -257,6 +257,7 @@ func (s *Server) runApplyJob(jobID string, state, prev configstate.State, restar
 		_ = s.Jobs.Finish(ctx, jobID, "failed", result, err.Error())
 		return
 	}
+	s.rebuildLocalBlacklist(ctx, state, prev, sess, ip, logf)
 	_ = s.Jobs.Finish(ctx, jobID, "succeeded", result, "")
 }
 

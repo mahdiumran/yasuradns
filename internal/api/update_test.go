@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"dnsku/internal/auth"
-	"dnsku/internal/update"
+	"yasuradns/internal/auth"
+	"yasuradns/internal/update"
 )
 
 func TestPanelUpdateGuards(t *testing.T) {
@@ -28,7 +28,7 @@ func TestPanelUpdateGuards(t *testing.T) {
 	if st, _ := e.do(t, "POST", "/api/update", map[string]any{"version": "9.0.0", "confirm": "UPDATE"}, nil); st != 202 {
 		t.Fatalf("start %d %s", st, e.lastRaw)
 	}
-	if !e.env.Ran("systemctl", "start", "--no-block", "dnsku-update@9.0.0.service") {
+	if !e.env.Ran("systemctl", "start", "--no-block", "yasuradns-update@9.0.0.service") {
 		t.Fatalf("commands=%v", e.env.Commands)
 	}
 	if _, env = e.do(t, "GET", "/api/update/status", nil, nil); env["data"].(map[string]any)["state"] != update.StateRunning {

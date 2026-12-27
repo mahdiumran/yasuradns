@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"dnsku/internal/cdb"
-	"dnsku/internal/configstate"
+	"yasuradns/internal/cdb"
+	"yasuradns/internal/configstate"
 )
 
 type WhitelistEntry = configstate.WhitelistEntry

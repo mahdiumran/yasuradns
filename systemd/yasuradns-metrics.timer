@@ -6,7 +6,7 @@ Description=YasuraDNS Control Plane metrics sampler (every minute)
 OnCalendar=*:0/1
 AccuracySec=1s
 Persistent=true
-Unit=dnsku-metrics.service
+Unit=yasuradns-metrics.service
 
 [Install]
 WantedBy=timers.target

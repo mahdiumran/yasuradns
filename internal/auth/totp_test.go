@@ -42,7 +42,7 @@ func TestVerifyTOTPWindowAndReplay(t *testing.T) {
 }
 
 func TestGenerateSecretQRLocalPNG(t *testing.T) {
-	secret, uri, qr, err := GenerateSecret("TRUST-NG", "admin")
+	secret, uri, qr, err := GenerateSecret("YasuraDNS", "admin")
 	if err != nil {
 		t.Fatal(err)
 	}

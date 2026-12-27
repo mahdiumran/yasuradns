@@ -10,12 +10,12 @@ import (
 	"strings"
 	"testing"
 
-	"dnsku/internal/auth"
-	"dnsku/internal/db"
+	"yasuradns/internal/auth"
+	"yasuradns/internal/db"
 )
 
 func TestAdminSetPassword(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "dnsku.db")
+	path := filepath.Join(t.TempDir(), "yasuradns.db")
 	run := func(pw string, extra ...string) error {
 		return runAdmin(append([]string{"set-password", "--db", path}, extra...), strings.NewReader(pw+"\n"), io.Discard)
 	}
@@ -57,10 +57,10 @@ func TestHelperAccessResolvesNames(t *testing.T) {
 	if err != nil || uid != 0 || gid != 0 {
 		t.Fatalf("uid=%d gid=%d err=%v", uid, gid, err)
 	}
-	if _, _, err := helperAccess("no-such-user-dnsku-test", ""); err == nil {
+	if _, _, err := helperAccess("no-such-user-yasuradns-test", ""); err == nil {
 		t.Fatal("unknown user must fail")
 	}
-	if _, _, err := helperAccess("", "no-such-group-dnsku-test"); err == nil {
+	if _, _, err := helperAccess("", "no-such-group-yasuradns-test"); err == nil {
 		t.Fatal("unknown group must fail")
 	}
 }
@@ -80,7 +80,7 @@ func TestWebListenerUnixSocket(t *testing.T) {
 	c := http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, "unix", sock)
 	}}}
-	resp, err := c.Get("http://dnsku/api/health")
+	resp, err := c.Get("http://yasuradns/api/health")
 	if err != nil || resp.StatusCode != 200 {
 		t.Fatal(resp, err)
 	}

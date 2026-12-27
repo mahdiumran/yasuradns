@@ -12,8 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"dnsku/internal/cdb"
-	"dnsku/internal/protection"
+	"yasuradns/internal/cdb"
+	"yasuradns/internal/protection"
 )
 
 func pipelineSource(t *testing.T, status int, body string) (*httptest.Server, *atomic.Int64) {
@@ -38,8 +38,8 @@ func pipelineOpts(t *testing.T, ts *httptest.Server) (RunOptions, string) {
 	target := filepath.Join(root, "etc/unbound/db/blacklist.db")
 	return RunOptions{
 		Sources:         []BlocklistSource{{ID: 1, URL: ts.URL + "/list", Enabled: true, Sort: 1}},
-		SourceCachePath: filepath.Join(root, "var/lib/dnsku/blocklist/source.norm"),
-		StagingDir:      filepath.Join(root, "var/lib/dnsku/staging/blocklist"),
+		SourceCachePath: filepath.Join(root, "var/lib/yasuradns/blocklist/source.norm"),
+		StagingDir:      filepath.Join(root, "var/lib/yasuradns/staging/blocklist"),
 		CDBTarget:       target,
 		CDBPrev:         target + ".prev",
 		MinDomains:      2,
@@ -319,7 +319,7 @@ func TestRunIdempotentCleanupAndRerun(t *testing.T) {
 	if err := os.MkdirAll(opts.StagingDir, 0755); err != nil {
 		t.Fatal(err)
 	}
-	stale := filepath.Join(opts.StagingDir, ".dnsku-blocklist-stale.tmp")
+	stale := filepath.Join(opts.StagingDir, ".yasuradns-blocklist-stale.tmp")
 	if err := os.WriteFile(stale, []byte("stale"), 0644); err != nil {
 		t.Fatal(err)
 	}
@@ -334,7 +334,7 @@ func TestRunIdempotentCleanupAndRerun(t *testing.T) {
 	}
 	entries, _ := os.ReadDir(opts.StagingDir)
 	for _, e := range entries {
-		if strings.HasPrefix(e.Name(), ".dnsku-blocklist-") {
+		if strings.HasPrefix(e.Name(), ".yasuradns-blocklist-") {
 			t.Fatalf("temp file left behind: %s", e.Name())
 		}
 	}

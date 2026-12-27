@@ -10,19 +10,19 @@ import (
 	"strings"
 	"time"
 
-	"dnsku/internal/db"
-	"dnsku/internal/helper"
-	"dnsku/internal/metrics"
+	"yasuradns/internal/db"
+	"yasuradns/internal/helper"
+	"yasuradns/internal/metrics"
 )
 
-// runSampler is `dnsku sampler`: one 60 s metrics sample via the helper's typed
-// stats ops (run by dnsku-metrics.timer). It exits non-zero when Unbound could
+// runSampler is `yasuradns sampler`: one 60 s metrics sample via the helper's typed
+// stats ops (run by yasuradns-metrics.timer). It exits non-zero when Unbound could
 // not be read; an unbound_ok=0 row is still written so the gap is explicit.
 func runSampler(args []string) error {
-	fs := flag.NewFlagSet("dnsku sampler", flag.ContinueOnError)
-	socket := fs.String("socket", envOr("DNSKU_HELPER_SOCKET", "/run/dnsku/helper.sock"), "helper unix socket")
-	tokenFile := fs.String("token-file", envOr("DNSKU_HELPER_TOKEN", "/run/dnsku/helper.token"), "helper token file")
-	dbPath := fs.String("db", envOr("DNSKU_DB", "/var/lib/dnsku/dnsku.db"), "sqlite database path")
+	fs := flag.NewFlagSet("yasuradns sampler", flag.ContinueOnError)
+	socket := fs.String("socket", envOr("YASURADNS_HELPER_SOCKET", "/run/yasuradns/helper.sock"), "helper unix socket")
+	tokenFile := fs.String("token-file", envOr("YASURADNS_HELPER_TOKEN", "/run/yasuradns/helper.token"), "helper token file")
+	dbPath := fs.String("db", envOr("YASURADNS_DB", "/var/lib/yasuradns/yasuradns.db"), "sqlite database path")
 	timeout := fs.Duration("timeout", 30*time.Second, "overall timeout")
 	dry := fs.Bool("dry-run", false, "read and print stats without writing the database")
 	if err := fs.Parse(args); err != nil {

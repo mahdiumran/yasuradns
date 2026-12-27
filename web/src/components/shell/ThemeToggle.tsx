@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Monitor, Moon, Sun } from "lucide-react";
 
 type Theme = "light" | "dark" | "system";
-const KEY = "dnsku.theme";
+const KEY = "yasuradns.theme";
 
 function readTheme(): Theme {
   const v = localStorage.getItem(KEY);

@@ -23,11 +23,11 @@ import (
 
 	_ "modernc.org/sqlite"
 
-	"dnsku/internal/config"
+	"yasuradns/internal/config"
 )
 
 const (
-	DefaultDir = "/var/backups/dnsku"
+	DefaultDir = "/var/backups/yasuradns"
 	// RestoreConfirm must be typed to restore.
 	RestoreConfirm = "PULIHKAN"
 
@@ -40,13 +40,13 @@ const (
 	typeSymlink = "symlink"
 )
 
-// DefaultPaths covers the legacy panel, the live configuration, dnsku's own
+// DefaultPaths covers the legacy panel, the live configuration, yasuradns's own
 // state and every managed file an apply may overwrite.
 func DefaultPaths() []string {
 	return []string{
-		"/var/www/manage", "/var/lib/trustng-auth", "/etc/unbound", "/var/lib/dnsku", "/etc/dnsku",
-		"/etc/nginx/sites-available/dnsku", "/etc/nginx/sites-available/trustng",
-		"/etc/nginx/sites-enabled/dnsku", "/etc/nginx/sites-enabled/trustng",
+		"/var/www/manage", "/var/lib/trustng-auth", "/etc/unbound", "/var/lib/yasuradns", "/etc/yasuradns",
+		"/etc/nginx/sites-available/yasuradns", "/etc/nginx/sites-available/trustng",
+		"/etc/nginx/sites-enabled/yasuradns", "/etc/nginx/sites-enabled/trustng",
 		"/etc/client_set", "/etc/client6_set", "/etc/tproxy.conf", "/etc/snmp/snmpd.conf",
 	}
 }
@@ -187,7 +187,7 @@ func Create(ctx context.Context, opts CreateOptions) (Manifest, string, error) {
 			return m, "", err
 		}
 	}
-	path := filepath.Join(opts.Dir, "dnsku-backup-"+m.CreatedAt.Format("20060102-150405.000000000")+".tar.gz")
+	path := filepath.Join(opts.Dir, "yasuradns-backup-"+m.CreatedAt.Format("20060102-150405.000000000")+".tar.gz")
 	if err := os.Rename(tmp.Name(), path); err != nil {
 		return m, "", err
 	}

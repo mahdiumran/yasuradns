@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"dnsku/internal/db"
+	"yasuradns/internal/db"
 )
 
 func TestNewer(t *testing.T) {
@@ -36,7 +36,7 @@ func TestNewer(t *testing.T) {
 func fakeGitHub(t *testing.T, version string, edit func(map[string][]byte)) Source {
 	t.Helper()
 	pub, priv, _ := ed25519.GenerateKey(nil)
-	name := fmt.Sprintf("dnsku-v%s-linux-%s.tar.gz", version, runtime.GOARCH)
+	name := fmt.Sprintf("yasuradns-v%s-linux-%s.tar.gz", version, runtime.GOARCH)
 	sum := sha256.Sum256([]byte("package"))
 	sums := []byte(hex.EncodeToString(sum[:]) + "  " + name + "\n")
 	files := map[string][]byte{name: []byte("package"), sumsName: sums, sigName: ed25519.Sign(priv, sums)}
@@ -68,7 +68,7 @@ func TestDownloadOnlyAcceptsSignedFiles(t *testing.T) {
 	if p, err := src.Download(ctx, "2.1.0", t.TempDir()); err != nil {
 		t.Fatal(p, err)
 	}
-	name := "dnsku-v2.1.0-linux-" + runtime.GOARCH + ".tar.gz"
+	name := "yasuradns-v2.1.0-linux-" + runtime.GOARCH + ".tar.gz"
 	for label, edit := range map[string]func(map[string][]byte){
 		"package":   func(f map[string][]byte) { f[name] = []byte("evil") },
 		"sums":      func(f map[string][]byte) { f[sumsName] = append(f[sumsName], ' ') },
@@ -88,7 +88,7 @@ func TestDownloadOnlyAcceptsSignedFiles(t *testing.T) {
 func TestSignedOldReleaseCannotPoseAsNew(t *testing.T) {
 	pub, priv, _ := ed25519.GenerateKey(nil)
 	sum := sha256.Sum256([]byte("package"))
-	oldSums := []byte(hex.EncodeToString(sum[:]) + "  dnsku-v1.0.0-linux-" + runtime.GOARCH + ".tar.gz\n")
+	oldSums := []byte(hex.EncodeToString(sum[:]) + "  yasuradns-v1.0.0-linux-" + runtime.GOARCH + ".tar.gz\n")
 	src := fakeGitHub(t, "2.1.0", func(f map[string][]byte) {
 		f[sumsName], f[sigName] = oldSums, ed25519.Sign(priv, oldSums)
 	})
@@ -101,7 +101,7 @@ func TestSignedOldReleaseCannotPoseAsNew(t *testing.T) {
 func newUpdater(t *testing.T) (*Updater, string, *[]string) {
 	t.Helper()
 	root := t.TempDir()
-	bin, dbPath := filepath.Join(root, "sbin/dnsku"), filepath.Join(root, "data/dnsku.db")
+	bin, dbPath := filepath.Join(root, "sbin/yasuradns"), filepath.Join(root, "data/yasuradns.db")
 	if err := os.MkdirAll(filepath.Dir(bin), 0o755); err != nil {
 		t.Fatal(err)
 	}

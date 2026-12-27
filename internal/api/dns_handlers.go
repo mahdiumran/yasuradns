@@ -15,10 +15,10 @@ import (
 	"strings"
 	"time"
 
-	"dnsku/internal/auth"
-	"dnsku/internal/configstate"
-	"dnsku/internal/httpx"
-	"dnsku/internal/protection"
+	"yasuradns/internal/auth"
+	"yasuradns/internal/configstate"
+	"yasuradns/internal/httpx"
+	"yasuradns/internal/protection"
 
 	"github.com/miekg/dns"
 )

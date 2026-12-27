@@ -8,11 +8,11 @@ import (
 	"os"
 	"strings"
 
-	"dnsku/internal/auth"
-	"dnsku/internal/configstate"
-	"dnsku/internal/helper"
-	"dnsku/internal/httpx"
-	"dnsku/internal/render"
+	"yasuradns/internal/auth"
+	"yasuradns/internal/configstate"
+	"yasuradns/internal/helper"
+	"yasuradns/internal/httpx"
+	"yasuradns/internal/render"
 )
 
 func (s *Server) handleTProxyStatus(w http.ResponseWriter, r *http.Request, _ auth.Session) {

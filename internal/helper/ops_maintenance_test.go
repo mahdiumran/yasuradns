@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"dnsku/internal/apply"
-	"dnsku/internal/db"
+	"yasuradns/internal/apply"
+	"yasuradns/internal/db"
 )
 
 type maintEnv struct {

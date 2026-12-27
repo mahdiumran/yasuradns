@@ -4,7 +4,7 @@ import (
 	"sort"
 	"strings"
 
-	"dnsku/internal/configstate"
+	"yasuradns/internal/configstate"
 )
 
 type Activation struct {

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"dnsku/internal/auth"
+	"yasuradns/internal/auth"
 )
 
 func TestUsersWorkflows(t *testing.T) {

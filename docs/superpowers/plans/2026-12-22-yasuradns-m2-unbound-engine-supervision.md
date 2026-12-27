@@ -1,13 +1,13 @@
-# TRUST-NG v2 M2 — Unbound Engine Build & Supervision Implementation Plan
+# YasuraDNS v2 M2 — Unbound Engine Build & Supervision Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement task-by-task. Steps use checkbox syntax. Every task ends with passing tests and one commit.
 
-**Goal:** Ship a reproducible, verified Unbound 1.26 engine build with both TRUST-NG `filter-database` and `bloomfilter-*` support, supervised by systemd with crash evidence and panel events.
+**Goal:** Ship a reproducible, verified Unbound 1.26 engine build with both YasuraDNS `filter-database` and `bloomfilter-*` support, supervised by systemd with crash evidence and panel events.
 
 **Architecture:** Upstream Unbound source is pinned by version and SHA-256, patched with `patches/filterdb.patch` and a bloomfilter patch ported from `hdais/unbound-bloomfilter`, then built by `build-unbound.sh`. The installer or an update operation verifies directive support before installing and keeps a previous binary for rollback. A systemd drop-in supervises `unbound.service` with `Restart=always` and bounded restart policy. The helper exposes typed engine checks and records crash/restart evidence (journal, coredump, current revision/job, CDB hashes) as events.
 
-**Spec:** `docs/superpowers/specs/2026-11-26-trustng-dnsku-control-plane-design.md` (§8.12)
-**Master roadmap:** `docs/superpowers/plans/2026-12-22-dnsku-v2-master-roadmap.md`
+**Spec:** `docs/superpowers/specs/2026-11-26-yasuradns-control-plane-design.md` (§8.12)
+**Master roadmap:** `docs/superpowers/plans/2026-12-22-yasuradns-v2-master-roadmap.md`
 **Depends on:** M1 (helper protocol, events/jobs, deploy templates).
 
 ## Scope
@@ -28,7 +28,7 @@ M2 covers the engine build, directive support checks, supervision drop-in, crash
 
 ```
 build-unbound.sh                         # fetch/build/patch/verify/install (typed args)
-patches/filterdb.patch                   # existing TRUST-NG patch (kept)
+patches/filterdb.patch                   # existing YasuraDNS patch (kept)
 patches/bloomfilter.patch                # ported hdais/unbound-bloomfilter patch
 engine/unbound-version.env               # pinned version + source URL + SHA256
 scripts/unbound/verify-engine.sh         # checkconf smoke for both directives
@@ -37,7 +37,7 @@ internal/engine/engine_test.go
 internal/engine/evidence.go              # crash evidence collection
 internal/engine/evidence_test.go
 internal/helper/ops_engine.go            # engine.support_check / engine.status / engine.update
-systemd/unbound-dnsku.conf               # drop-in: Restart=always, restart bounds
+systemd/unbound-yasuradns.conf               # drop-in: Restart=always, restart bounds
 internal/deploy/templates_test.go        # extend existing deploy template tests
 install.sh                               # invoke build/verify/install + drop-in
 docs/runbook.md                          # engine update / crash diagnosis
@@ -67,7 +67,7 @@ func TestEnginePinHasChecksumAndPatches(t *testing.T) {
 - [ ] **Step 2: Run to fail** — `go test ./internal/engine ./internal/deploy` → FAIL.
 
 - [ ] **Step 3: Implement**
-Create `engine/unbound-version.env` with the pinned upstream tag matching the TRUST-NG baseline (document exact version after inspecting the source target). Create `scripts/unbound/verify-engine.sh` skeleton (`set -euo pipefail`) that takes a directory prefix and runs binary checks later filled in Task 3.
+Create `engine/unbound-version.env` with the pinned upstream tag matching the YasuraDNS baseline (document exact version after inspecting the source target). Create `scripts/unbound/verify-engine.sh` skeleton (`set -euo pipefail`) that takes a directory prefix and runs binary checks later filled in Task 3.
 
 - [ ] **Step 4: Verify** — `bash -n scripts/unbound/verify-engine.sh && go test ./internal/engine ./internal/deploy` → PASS.
 
@@ -123,7 +123,7 @@ git add patches/bloomfilter.patch internal/engine && git commit -m "feat: port b
 - [ ] **Step 3: Implement** `build-unbound.sh` with a temp workdir default under `/tmp/unbound-build` if provided, deterministic flags, and a `--install` path that only installs after:
   - `unbound-checkconf` accepts a config containing `filter-database:` and all four `bloomfilter-*` lines,
   - `strings`/behaviour check confirms support (test with real source, not vendor binary),
-  - previous binaries are copied to `/usr/local/lib/dnsku/unbound.prev/` or equivalent before replacement.
+  - previous binaries are copied to `/usr/local/lib/yasuradns/unbound.prev/` or equivalent before replacement.
 
   `verify-engine.sh` checks a candidate binary prefix and prints a machine-readable `ok`/failure line.
 
@@ -177,13 +177,13 @@ git add internal/engine internal/helper internal/config && git commit -m "feat: 
 ### Task 5: Supervision drop-in and boot/apply verification
 
 **Files:**
-- Create: `systemd/unbound-dnsku.conf`
+- Create: `systemd/unbound-yasuradns.conf`
 - Modify: `install.sh`, `internal/deploy/templates_test.go`, `internal/engine/engine.go`
 - Test: `internal/engine/supervision_test.go`
 
 **Interfaces:**
 - Consumes: Task 4 checker.
-- Produces: drop-in `/etc/systemd/system/unbound.service.d/10-dnsku.conf` with `[Service] Restart=always`, `RestartSec=...`, bounded `StartLimitIntervalSec`/`StartLimitBurst`; helper check `Supervised` verifies unit enabled/active/restart policy via typed systemctl/show.
+- Produces: drop-in `/etc/systemd/system/unbound.service.d/10-yasuradns.conf` with `[Service] Restart=always`, `RestartSec=...`, bounded `StartLimitIntervalSec`/`StartLimitBurst`; helper check `Supervised` verifies unit enabled/active/restart policy via typed systemctl/show.
 
 - [ ] **Step 1: Write failing tests** — template test requires `Restart=always`, a `RestartSec`, start-limit bounds, and correct drop-in path; supervision checker test with fake `systemctl show` output returns supervised true/false.
 

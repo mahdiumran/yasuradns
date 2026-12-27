@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# On-box smoke check for YasuraDNS v2 (dnsku). Read-only: it only inspects
+# On-box smoke check for YasuraDNS v2. Read-only: it only inspects
 # services, files and DNS answers and never restarts, writes or deletes.
 # Steps that change state (reboot, kill Unbound, port change, rollback) are
 # printed as a manual checklist at the end (spec §15).
@@ -21,14 +21,14 @@ check() { # check "label" cmd...
 }
 
 echo "== Layanan"
-for unit in dnsku.service dnsku-helper.service unbound.service nginx.service nftables.service dnsku-metrics.timer; do
+for unit in yasuradns.service yasuradns-helper.service unbound.service nginx.service nftables.service yasuradns-metrics.timer; do
   check "${unit} aktif" systemctl is-active --quiet "${unit}"
 done
 
 echo "== Panel"
-check "API lokal /run/dnsku-web/web.sock" curl -fsS --max-time 5 --unix-socket /run/dnsku-web/web.sock http://dnsku/api/health
+check "API lokal /run/yasuradns-web/web.sock" curl -fsS --max-time 5 --unix-socket /run/yasuradns-web/web.sock http://yasuradns/api/health
 check "vhost nginx :${web_port}/api/health" curl -fsSk --max-time 5 "https://127.0.0.1:${web_port}/api/health"
-check "socket helper ada" test -S /run/dnsku/helper.sock
+check "socket helper ada" test -S /run/yasuradns/helper.sock
 
 echo "== Unbound"
 check "unbound-checkconf lolos" unbound-checkconf /etc/unbound/unbound.conf
@@ -37,14 +37,14 @@ check "resolusi example.com via 127.0.0.1" bash -c 'dig +time=3 +tries=1 @127.0.
 check "CDB blocklist ada dan tidak kosong" test -s /etc/unbound/db/blacklist.db
 
 echo "== nftables"
-check "pembatasan klien DNS (inet trustng_dns) termuat" nft list table inet trustng_dns
+check "pembatasan klien DNS (inet yasuradns_dns) termuat" nft list table inet yasuradns_dns
 
 echo "== Legacy dipertahankan (tidak boleh terhapus)"
 if [ -e /var/www/manage ] || [ -e /var/lib/trustng-auth ] || [ -e /etc/nginx/sites-available/trustng ]; then
   for p in /var/www/manage /var/lib/trustng-auth/auth.db; do
     check "${p} masih ada" test -e "${p}"
   done
-  check "dnsku migrate --dry-run berjalan" dnsku migrate --dry-run
+  check "yasuradns migrate --dry-run berjalan" yasuradns migrate --dry-run
 else
   ok "server baru, tidak ada panel lama"
 fi

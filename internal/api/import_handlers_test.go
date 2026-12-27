@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"dnsku/internal/apply"
-	"dnsku/internal/auth"
-	"dnsku/internal/helper"
-	"dnsku/internal/legacyimport"
-	"dnsku/internal/render"
+	"yasuradns/internal/apply"
+	"yasuradns/internal/auth"
+	"yasuradns/internal/helper"
+	"yasuradns/internal/legacyimport"
+	"yasuradns/internal/render"
 )
 
 const handWritten = "server:\n    interface: 0.0.0.0\n"
@@ -163,7 +163,7 @@ func TestImportThenTakeover(t *testing.T) {
 	}
 	// The test applier stands in for the helper's, which gets the same hook.
 	e.srv.Applier = apply.New(e.env, apply.Options{
-		StagingDir: filepath.Join(e.root, "var/lib/dnsku/staging"),
+		StagingDir: filepath.Join(e.root, "var/lib/yasuradns/staging"),
 		Takeover: func(ctx context.Context, conf []byte) (bool, error) {
 			return legacyimport.TakeoverAllowed(ctx, e.db, conf)
 		},
@@ -193,7 +193,7 @@ func TestImportThenTakeover(t *testing.T) {
 func TestImportMigrateBacksUpImportsAndApplies(t *testing.T) {
 	e := newImportEnv(t)
 	e.srv.Applier = apply.New(e.env, apply.Options{
-		StagingDir: filepath.Join(e.root, "var/lib/dnsku/staging"),
+		StagingDir: filepath.Join(e.root, "var/lib/yasuradns/staging"),
 		Takeover: func(ctx context.Context, conf []byte) (bool, error) {
 			return legacyimport.TakeoverAllowed(ctx, e.db, conf)
 		},

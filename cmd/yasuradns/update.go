@@ -17,21 +17,21 @@ import (
 	"syscall"
 	"time"
 
-	"dnsku/internal/audit"
-	"dnsku/internal/config"
-	"dnsku/internal/db"
-	"dnsku/internal/helper"
-	"dnsku/internal/update"
+	"yasuradns/internal/audit"
+	"yasuradns/internal/config"
+	"yasuradns/internal/db"
+	"yasuradns/internal/helper"
+	"yasuradns/internal/update"
 )
 
-// runUpdate is the body of dnsku-update@VERSION.service.
+// runUpdate is the body of yasuradns-update@VERSION.service.
 func runUpdate(args []string) error {
-	fs := flag.NewFlagSet("dnsku update", flag.ContinueOnError)
+	fs := flag.NewFlagSet("yasuradns update", flag.ContinueOnError)
 	version := fs.String("version", "", "versi rilis X.Y.Z")
-	dbPath := fs.String("db", envOr("DNSKU_DB", "/var/lib/dnsku/dnsku.db"), "sqlite database path")
-	webSocket := fs.String("web-socket", "/run/dnsku-web/web.sock", "socket layanan web")
-	helperSocket := fs.String("socket", "/run/dnsku/helper.sock", "socket helper")
-	tokenFile := fs.String("token-file", "/run/dnsku/helper.token", "token helper")
+	dbPath := fs.String("db", envOr("YASURADNS_DB", "/var/lib/yasuradns/yasuradns.db"), "sqlite database path")
+	webSocket := fs.String("web-socket", "/run/yasuradns-web/web.sock", "socket layanan web")
+	helperSocket := fs.String("socket", "/run/yasuradns/helper.sock", "socket helper")
+	tokenFile := fs.String("token-file", "/run/yasuradns/helper.token", "token helper")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -40,7 +40,7 @@ func runUpdate(args []string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	lock, err := helper.LockMutations("/run/dnsku-update.lock")
+	lock, err := helper.LockMutations("/run/yasuradns-update.lock")
 	if errors.Is(err, helper.ErrLocked) {
 		return errors.New("pembaruan lain sedang berjalan")
 	} else if err != nil {
@@ -52,7 +52,7 @@ func runUpdate(args []string) error {
 	if err == nil {
 		u := &update.Updater{
 			Source: src, Current: config.Version, DB: *dbPath,
-			Paths: update.DefaultPaths(), BackupDir: "/var/backups/dnsku/update",
+			Paths: update.DefaultPaths(), BackupDir: "/var/backups/yasuradns/update",
 			Idle: func(ctx context.Context) error { return noActiveJobs(ctx, *dbPath) },
 			Run: func(ctx context.Context, name string, args ...string) error {
 				cmd := exec.CommandContext(ctx, name, args...)
@@ -98,7 +98,7 @@ func panelVersion(ctx context.Context, webSocket, helperSocket, tokenFile, want 
 	web := &http.Client{Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, "unix", webSocket)
 	}}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://dnsku/api/health", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://yasuradns/api/health", nil)
 	if err != nil {
 		return err
 	}

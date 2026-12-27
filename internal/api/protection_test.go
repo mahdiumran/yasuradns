@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"dnsku/internal/auth"
+	"yasuradns/internal/auth"
 )
 
 func revHeaders(rev int64) map[string]string {
@@ -117,7 +117,7 @@ func TestWhitelistCRUDRevisionValidationAudit(t *testing.T) {
 	found := false
 	for _, f := range files {
 		m := f.(map[string]any)
-		if strings.HasSuffix(m["path"].(string), "dnsku-whitelist.conf") {
+		if strings.HasSuffix(m["path"].(string), "yasuradns-whitelist.conf") {
 			patch, _ := m["patch"].(string)
 			if strings.Contains(patch, `+local-zone: "second.example." whitelist`) {
 				found = true

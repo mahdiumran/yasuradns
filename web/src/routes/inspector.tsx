@@ -35,7 +35,7 @@ export function InspectorPage() {
 
   useEffect(() => {
     try {
-      const stored = sessionStorage.getItem("dnsku.inspector.recent");
+      const stored = sessionStorage.getItem("yasuradns.inspector.recent");
       if (stored) setRecent(JSON.parse(stored) as RecentCheck[]);
     } catch { setRecent([]); }
   }, []);
@@ -53,7 +53,7 @@ export function InspectorPage() {
       const item: RecentCheck = { domain: data.domain, types: inputTypes, verdict: data.verdict, checkedAt: new Date().toISOString() };
       setRecent((current) => {
         const next = [item, ...current.filter((entry) => !(entry.domain === item.domain && entry.types.join(",") === item.types.join(",")))].slice(0, 8);
-        try { sessionStorage.setItem("dnsku.inspector.recent", JSON.stringify(next)); } catch { /* session history is best-effort */ }
+        try { sessionStorage.setItem("yasuradns.inspector.recent", JSON.stringify(next)); } catch { /* session history is best-effort */ }
         return next;
       });
     } catch (err) {

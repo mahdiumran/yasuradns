@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"strings"
 
-	"dnsku/internal/configstate"
-	"dnsku/internal/protection"
+	"yasuradns/internal/configstate"
+	"yasuradns/internal/protection"
 )
 
 type renderedForwarder struct {

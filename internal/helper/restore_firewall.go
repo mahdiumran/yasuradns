@@ -5,7 +5,7 @@ import (
 	"errors"
 	"strings"
 
-	"dnsku/internal/render"
+	"yasuradns/internal/render"
 )
 
 // RestoreFirewall reloads the panel's nftables tables that the kernel lost, which happens at
@@ -22,7 +22,7 @@ func (c DirectCaller) RestoreFirewall(ctx context.Context) error {
 		return nil
 	}
 	var errs []error
-	if missing("trustng_dns") {
+	if missing("yasuradns_dns") {
 		_, err := s.nftApply(ctx, NftApplyInput{})
 		errs = append(errs, err)
 	}

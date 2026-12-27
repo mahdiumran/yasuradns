@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"dnsku/internal/fail2ban"
-	"dnsku/internal/portchange"
+	"yasuradns/internal/fail2ban"
+	"yasuradns/internal/portchange"
 
 	"github.com/miekg/dns"
 )
@@ -41,7 +41,7 @@ func (LocalEnv) WriteFileAtomic(path string, data []byte, mode os.FileMode) erro
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(dir, ".dnsku-tmp-*")
+	tmp, err := os.CreateTemp(dir, ".yasuradns-tmp-*")
 	if err != nil {
 		return err
 	}
@@ -115,8 +115,8 @@ type SimulatedEnv struct {
 	ProbeErrors    map[string]error
 	NowFn          func() time.Time
 	writtenOnceErr map[string]bool
-	nftDNSTable    string // simulated kernel listing of table inet trustng_dns
-	f2bFile        string // last jail.d/dnsku.local written (simulated fail2ban)
+	nftDNSTable    string // simulated kernel listing of table inet yasuradns_dns
+	f2bFile        string // last jail.d/yasuradns.local written (simulated fail2ban)
 	f2bLive        string // content loaded by the last simulated reload
 	webFile        string // last nginx vhost written; webLive/sshLive = simulated listening ports (0 = default)
 	sshFile        string
@@ -130,13 +130,13 @@ func (s *SimulatedEnv) ReadFile(p string) ([]byte, error) { return os.ReadFile(p
 func (s *SimulatedEnv) WriteFileAtomic(path string, data []byte, mode os.FileMode) error {
 	s.mu.Lock()
 	s.Writes = append(s.Writes, path)
-	if strings.HasSuffix(path, "/jail.d/dnsku.local") {
+	if strings.HasSuffix(path, "/jail.d/yasuradns.local") {
 		s.f2bFile = string(data)
 	}
-	if strings.HasSuffix(path, "/sites-available/dnsku") {
+	if strings.HasSuffix(path, "/sites-available/yasuradns") {
 		s.webFile = string(data)
 	}
-	if strings.HasSuffix(path, "/sshd_config.d/dnsku-port.conf") {
+	if strings.HasSuffix(path, "/sshd_config.d/yasuradns-port.conf") {
 		s.sshFile = string(data)
 	}
 	fail := s.FailWriteOnce != "" && path == s.FailWriteOnce
@@ -161,7 +161,7 @@ func (s *SimulatedEnv) WriteFileAtomic(path string, data []byte, mode os.FileMod
 }
 
 func (s *SimulatedEnv) Remove(path string) error {
-	if strings.HasSuffix(path, "/sshd_config.d/dnsku-port.conf") {
+	if strings.HasSuffix(path, "/sshd_config.d/yasuradns-port.conf") {
 		s.mu.Lock()
 		s.sshFile = ""
 		s.mu.Unlock()
@@ -302,10 +302,10 @@ func (s *SimulatedEnv) simFail2ban(args []string) (string, error) {
 	return "simulated ok", nil
 }
 
-// simNftDNS keeps a fake kernel copy of table inet trustng_dns so dev-mode apply
+// simNftDNS keeps a fake kernel copy of table inet yasuradns_dns so dev-mode apply
 // can verify what it loaded. Other tables and commands keep the generic answer.
 func (s *SimulatedEnv) simNftDNS(args []string) (string, error) {
-	const table = "trustng_dns"
+	const table = "yasuradns_dns"
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	switch {

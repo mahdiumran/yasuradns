@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"dnsku/internal/render"
+	"yasuradns/internal/render"
 )
 
 func tailSrv(t *testing.T) (*server, string) {

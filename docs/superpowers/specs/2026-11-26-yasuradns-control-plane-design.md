@@ -3,27 +3,26 @@ status: approved
 approved_at: 2026-11-26
 revised_at: 2026-12-22
 date: 2026-11-26
-project: dnsku (working directory name)
-product: TRUST-NG DNS Control Plane (v2)
+project: yasuradns (working directory name)
+product: YasuraDNS Control Plane (v2)
 supersedes-control-plane-of: /root/opencode/manage
 ---
 
-> **Terminology:** throughout this document, "legacy TRUST-NG" or "legacy
-> panel" means the old PHP panel in `/root/opencode/manage`. "TRUST-NG v2"
-> and "initial release" mean the new `dnsku` control plane described here.
+> **Terminology:** throughout this document, "legacy panel" means the old PHP panel in `/root/opencode/manage`. "YasuraDNS v2"
+> and "initial release" mean the new `yasuradns` control plane described here.
 > Where the old text said "v1", it meant either legacy or the initial new
 > release; those ambiguous uses have been corrected in this revision.
 
-# TRUST-NG v2 — DNS Control Plane Design
+# YasuraDNS v2 — DNS Control Plane Design
 
 ## 1. Intent
 
-Build a new control plane for the existing TRUST-NG DNS appliance: the same
+Build a new control plane for the existing DNS appliance: the same
 feature set, the same Unbound engine family, but without the architectural
 ceiling of the current PHP panel.
 
 The engine stays, but its build and supervision are owned by the new project:
-Unbound is built reproducibly from pinned sources with both the TRUST-NG
+Unbound is built reproducibly from pinned sources with both the YasuraDNS
 `filter-database` patch and the open-source bloomfilter patch. The control
 plane is rebuilt.
 
@@ -36,7 +35,7 @@ Maintenance, security operations, TProxy, statistics, and migration are part
 of the initial build, not deferred follow-ups.
 
 Audience: Indonesian ISP / institutional NOC operators running a single
-TRUST-NG box. UI language stays Indonesian. The product brand stays TRUST-NG.
+YasuraDNS box. UI language stays Indonesian. The product brand is YasuraDNS.
 
 ## 2. What exists today (verified in `manage/` and the production box)
 
@@ -72,7 +71,7 @@ TRUST-NG box. UI language stays Indonesian. The product brand stays TRUST-NG.
   anti-shrink) → build CDB in Python → atomic rename → health check. The
   legacy pipeline swaps before its health check and keeps no rollback copy;
   the new pipeline fixes that.
-- nftables `trustng_dns` tables: silent-drop :53 for addresses outside
+- nftables `yasuradns_dns` tables: silent-drop :53 for addresses outside
   `/etc/client_set` and `/etc/client6_set`.
 - Reference TProxy config (`/etc/tproxy.conf` on the Komdigi box): table
   `inet mangle` with `skip4`/`skip6` reserved-address sets, and a `prerouting`
@@ -127,7 +126,7 @@ TRUST-NG box. UI language stays Indonesian. The product brand stays TRUST-NG.
    CDN; works on isolated appliances with memory settings sized from detected
    RAM (production cache + bloomfilter settings can exceed 1 GB and the UI
    must warn before applying them).
-6. Import and migrate an existing TRUST-NG box in one guided pass without
+6. Import and migrate an existing legacy box in one guided pass without
    data loss, with a fully automated `--yes` path plus backup and rollback.
 7. Own the privileged reliability fixes: helper-managed nftables apply and
    kernel verification, supervised Unbound with crash evidence, CDB validation
@@ -136,7 +135,7 @@ TRUST-NG box. UI language stays Indonesian. The product brand stays TRUST-NG.
 ## 4. Non-goals
 
 - Not a fleet manager. `dnsmanage/UNORA` stays the multi-server controller.
-  (Optional later: dnsku exposes the same JSON API so UNORA can stop using
+  (Optional later: yasuradns exposes the same JSON API so UNORA can stop using
   SSH for on-box operations. Not part of this build.)
 - No authoritative DNS zones / zone file editor. Hosts + forwarders only.
 - No multi-tenant or per-client policy UI beyond the client ACL.
@@ -144,7 +143,7 @@ TRUST-NG box. UI language stays Indonesian. The product brand stays TRUST-NG.
   is the escape hatch.
 - Panel graphs never depend on Munin. Legacy Munin is retained temporarily
   solely so the "Repair Graph" maintenance action can restart/repair it;
-  long-range graphs come from the dnsku metrics store.
+  long-range graphs come from the yasuradns metrics store.
 - No DoH/DoT server management in the initial release (upstream DoT addresses
   in forwarders are supported).
 - No network/IP/IPv6 interface, sysctl, or loopback-alias settings screen in
@@ -166,7 +165,7 @@ TRUST-NG box. UI language stays Indonesian. The product brand stays TRUST-NG.
 
 ## 6. Constraints
 
-- Target: Debian 12 x86_64, existing TRUST-NG appliances, same box as
+- Target: Debian 12 x86_64, existing legacy appliances, same box as
   Unbound. Keep web port **40443** by default so bookmarks and firewall rules
   survive; the port is changeable from the Security screen with full
   validate/test/restart/verify/rollback guards (default SSH port **22**,
@@ -183,14 +182,14 @@ TRUST-NG box. UI language stays Indonesian. The product brand stays TRUST-NG.
   plus `blacklist.db.prev` as the fallback copy.
 - Keep nftables includes `/etc/client_set` and `/etc/client6_set`. TProxy owns
   `/etc/tproxy.conf` (equivalent to the reference) plus its policy-routing
-  rules and table 100; `trustng_dns` remains the ACL enforcement table.
+  rules and table 100; `yasuradns_dns` remains the ACL enforcement table.
 - `www-data` currently needs group `unbound` for the control socket; the new
   panel uses a dedicated user that keeps that group membership.
 - Existing `systemctl` path quirk: on these images `systemctl` is
   `/usr/bin/systemctl`; never `/usr/sbin/systemctl`.
 - Go 1.25 is already the workspace convention (mcnvpn, dnsmanage,
   multi-tools-network).
-- The repository is a greenfield directory: `/root/opencode/dnsku` (currently
+- The repository is a greenfield directory: `/root/opencode/yasuradns` (currently
   docs only).
 
 ## 7. Approaches considered
@@ -215,7 +214,7 @@ Frontend stack (all assets bundled — nothing from a CDN):
 | Routing | **TanStack Router** | Typed routes *and* typed search params — filters/pagination in the URL, which admin screens need. |
 | Server state | **TanStack Query** | Caching, mutations, invalidation, retries, optimistic updates; pairs with SSE-driven invalidation. |
 | Styling | **Tailwind CSS v4 + CSS variables** | M2C tokens as variables (light/dark/system); no per-page CSS like the PHP panel. |
-| Components | **shadcn/ui pattern on Radix primitives** | Accessible dialogs/menus/tabs/tooltips, vendored into the repo and restyled to TRUST-NG tokens — no generic library look, no lock-in. |
+| Components | **shadcn/ui pattern on Radix primitives** | Accessible dialogs/menus/tabs/tooltips, vendored into the repo and restyled to YasuraDNS tokens — no generic library look, no lock-in. |
 | Forms | **React Hook Form + Zod** | Client-side mirror of server validation; Go stays authoritative. |
 | Tables | **TanStack Table (headless)** | Sorting/filtering/selection on our own markup, including bulk-paste and undo-friendly rows. |
 | Charts | **uPlot + custom SVG sparklines** | ~40 KB, canvas, built for time series; theme-aware; far lighter than Recharts. |
@@ -259,13 +258,13 @@ compression/headers.
 Browser ──HTTPS:web-port──► nginx (TLS, default 40443, configurable)
                           │  reverse proxy, security headers, static caching
                           ▼  127.0.0.1:8090
-                        dnsku (Go, user "dnsku", group "unbound")
+                        yasuradns (Go, user "yasuradns", group "unbound")
                           │  embedded SPA, JSON API, SSE
-                          │  SQLite /var/lib/dnsku/dnsku.db
+                          │  SQLite /var/lib/yasuradns/yasuradns.db
                           │
-                          ├──Unix socket /run/dnsku/helper.sock (0660)
+                          ├──Unix socket /run/yasuradns/helper.sock (0660)
                           ▼
-                        dnsku-helper (root, systemd)
+                        yasuradns-helper (root, systemd)
                           │  typed operations, no shell, no user strings
                           ├─ render + patched unbound-checkconf + atomic file swap
                           ├─ unbound-control reload / stats / lookup / zones
@@ -281,9 +280,9 @@ Browser ──HTTPS:web-port──► nginx (TLS, default 40443, configurable)
 ```
 
 - nginx stays the only public TLS listener, on the configured web port
-  (default `:40443`), and keeps the existing `/etc/nginx/ssl/trustng.crt`
+  (default `:40443`), and keeps the existing `/etc/nginx/ssl/yasuradns.crt`
   path. It also continues to serve Munin temporarily for the Repair Graph
-  maintenance action; dnsku charts do not read Munin.
+  maintenance action; yasuradns charts do not read Munin.
 - The Go process binds `127.0.0.1:8090` only and is never reachable directly
   from the network.
 - The web process never runs as root and never writes `/etc`.
@@ -291,12 +290,12 @@ Browser ──HTTPS:web-port──► nginx (TLS, default 40443, configurable)
   operations with typed payloads; it never invokes `sh -c` and never
   interpolates user strings into commands.
 - The helper verifies the peer UID and a shared secret from
-  `/run/dnsku/helper.token` (root:unbound, 0640).
-- All long-running components are systemd units: `dnsku.service`,
-  `dnsku-helper.service`, a dnsku drop-in supervising `unbound.service`
-  (`Restart=always`, bounded restart policy), `dnsku-tproxy-routing.service`
+  `/run/yasuradns/helper.token` (root:unbound, 0640).
+- All long-running components are systemd units: `yasuradns.service`,
+  `yasuradns-helper.service`, a yasuradns drop-in supervising `unbound.service`
+  (`Restart=always`, bounded restart policy), `yasuradns-tproxy-routing.service`
   (boot-time idempotent route restore), metrics and blocklist timers.
-  `dnsku.service` also has `Restart=always`.
+  `yasuradns.service` also has `Restart=always`.
 - Privileged failures never look like success: nftables, TProxy routing,
   Unbound, ports, and CDB swaps are verified from runtime/kernel state and
   emit events on failure.
@@ -339,7 +338,7 @@ tree for validation and the real tree for activation. Every generated file
 starts with a static header:
 
 ```
-# GENERATED BY TRUST-NG CONTROL PLANE — DO NOT EDIT
+# GENERATED BY YASURADNS CONTROL PLANE — DO NOT EDIT
 ```
 
 The revision number and applied timestamp are **not** written into the files.
@@ -363,12 +362,12 @@ Managed files:
 | `bloomfilter.conf` | manual bloomfilter zones (rendered syntax verified against the patched build) |
 | `/etc/client_set`, `/etc/client6_set` | client ACL elements |
 | `/etc/tproxy.conf` | TProxy state: `inet mangle` skip4/skip6 + prerouting tproxy chain |
-| `/etc/fail2ban/jail.d/dnsku.local` | SSH jail settings, enabled state, ignoreip whitelist |
+| `/etc/fail2ban/jail.d/yasuradns.local` | SSH jail settings, enabled state, ignoreip whitelist |
 | `panel-custom.conf` | operator-supplied validated snippet (last include) |
 
 Port changes (nginx web port and sshd SSH port) and the TProxy policy-routing
 rules/table 100 are applied through typed helper operations with their own
-staging files under `/etc/dnsku/`; they are versioned in the same revision
+staging files under `/etc/yasuradns/`; they are versioned in the same revision
 snapshot and verified from runtime state. Legacy unmanaged includes found in
 an existing `unbound.conf` are listed during import and shown in the UI as
 "di luar panel"; they are preserved by copying them into the applied version
@@ -387,7 +386,7 @@ separate drift/health indicator when it does not match the applied intent.
 ```
 Apply clicked
   → create job (type=apply, revision=N, actor)
-  → render staging tree /var/lib/dnsku/staging/<job>/etc/unbound
+  → render staging tree /var/lib/yasuradns/staging/<job>/etc/unbound
     (+ staged tproxy.conf, bloomfilter.conf, client sets, fail2ban drop-in)
   → patched unbound-checkconf staging/unbound.conf   (hard stop on failure)
   → classify the change: reload-safe vs startup-only
@@ -421,7 +420,7 @@ Apply clicked
 Every step streams to the job log over SSE. The same job view is reused by
 blocklist updates, imports, and keyword searches.
 
-**Takeover guard.** Because dnsku owns the whole managed config, applying to a
+**Takeover guard.** Because yasuradns owns the whole managed config, applying to a
 box that still has a hand-written `unbound.conf` would silently drop includes
 the panel does not model. Until the importer ships, Apply refuses when the
 existing `unbound.conf` lacks the generated header, and tells the operator an
@@ -457,7 +456,7 @@ Replace `update-blocklist` + `create_domain_cdb.py` with a helper operation:
 4. Validate: min domains (default 1000), min bytes, HTML/error-page detection,
    anti-shrink vs active count (default 20%).
 5. Build CDB directly in Go (cdb "cdb_make" format) to
-   `/var/lib/dnsku/staging/blocklist/blacklist.db.new`.
+   `/var/lib/yasuradns/staging/blocklist/blacklist.db.new`.
 6. Validate the staged CDB before any swap: read a sample/known domain through
    the CDB reader, confirm count/bytes within bounds, and run the patched
    Unbound `unbound-checkconf`/probe path when applicable.
@@ -479,7 +478,7 @@ Replace `update-blocklist` + `create_domain_cdb.py` with a helper operation:
     active CDB and never loses the previous copy.
 
 **Source snapshot and CDB retention.** A successful fetch stores the
-normalized upstream list at `/var/lib/dnsku/blocklist/source.norm` with
+normalized upstream list at `/var/lib/yasuradns/blocklist/source.norm` with
 metadata (size, count, fetched-at, source results). Local blacklist edits do
 **not** refetch: the apply job rebuilds the CDB from `source.norm` + current
 local entries, which is fast and deterministic. The active CDB stays at
@@ -489,7 +488,7 @@ retained by default (each is hundreds of MB on this appliance); retention is a
 setting and the UI shows estimated disk usage before a build. A full fetch
 runs on the timer or on demand.
 
-Scheduled by `dnsku-blocklist.timer` (02:00 and 14:00 + randomized 30m),
+Scheduled by `yasuradns-blocklist.timer` (02:00 and 14:00 + randomized 30m),
 and runnable from the UI as a job. The legacy `update-blocklist.timer` is
 disabled by the installer after cutover to prevent double runs.
 
@@ -502,7 +501,7 @@ disabled by the installer after cutover to prevent double runs.
 
 ### 8.5 Metrics, statistics, live requests
 
-- Sampler subcommand + `dnsku-metrics.timer` writes one row every 60 s:
+- Sampler subcommand + `yasuradns-metrics.timer` writes one row every 60 s:
   Unbound totals/deltas (total queries, blacklist/blocked hits, allowed
   queries, cache hits/misses, recursion, DNSSEC, TCP/UDP counts), response-time
   percentiles from `extended-statistics`, live client count, RSS, CPU %, load,
@@ -571,12 +570,12 @@ disabled by the installer after cutover to prevent double runs.
   metrics series.
 - Import lands as a **draft**, reviewed and applied through the normal
   pipeline. Legacy files are never modified or deleted.
-- **Full migration command:** `dnsku migrate` wraps scan → report → backup →
+- **Full migration command:** `yasuradns migrate` wraps scan → report → backup →
   import draft → optional apply/verify. By default it is semi-automatic:
-  prints the report and requires explicit confirmation. `dnsku migrate --yes`
+  prints the report and requires explicit confirmation. `yasuradns migrate --yes`
   runs the full flow unattended for automation. Both paths write a backup
   tarball of the legacy webroot/config/DB before changing anything, preserve
-  all legacy files, and provide a documented rollback (restore dnsku DB/files
+  all legacy files, and provide a documented rollback (restore yasuradns DB/files
   and re-enable legacy panel/timers without touching the legacy data).
 
 ### 8.8 Auth, roles, 2FA, audit
@@ -618,7 +617,7 @@ disabled by the installer after cutover to prevent double runs.
 
 - **nginx is the front end**, unchanged in role: it owns the configured web
   port (default `:40443`) and the existing certificate path
-  `/etc/nginx/ssl/trustng.crt`. The installer upgrades that cert in place with
+  `/etc/nginx/ssl/yasuradns.crt`. The installer upgrades that cert in place with
   SANs for the hostname and all local IPs (the legacy `CN=trustng.local` cert
   has no SANs) and prints the SHA-256 fingerprint. An operator-supplied
   certificate can replace it.
@@ -654,7 +653,7 @@ disabled by the installer after cutover to prevent double runs.
   nftables set and requires a typed confirmation if the IP would be excluded.
   `access-control` remains an advanced setting, and narrowing it raises a
   separate warning. Every nftables apply is followed by a kernel-state check of
-  the `trustng_dns` table and sets; a failed check is a failed apply.
+  the `yasuradns_dns` table and sets; a failed check is a failed apply.
 - **nftables boot/apply:** `nftables.service` is enabled at boot; the helper
   loads and verifies the rules instead of relying on `sudo` service calls.
   The operator IP and loopback are always allowed unless the explicit typed
@@ -680,7 +679,7 @@ disabled by the installer after cutover to prevent double runs.
 
 ### 8.11 TProxy (transparent DNS interception)
 
-TRUST-NG sits behind Juniper filters that redirect DNS queries (original
+YasuraDNS sits behind Juniper filters that redirect DNS queries (original
 destination IP preserved) to the box. TProxy makes Unbound answer those
 queries transparently.
 
@@ -710,8 +709,8 @@ queries transparently.
   - IPv6: `ip -6 rule fwmark 0x1 lookup 100` and `ip -6 route add local
     default dev lo scope host table 100`, maintained when IPv6 is in use.
   - Idempotent: check and add rather than duplicating rules; remove only the
-    dnsku-owned mark/table entries when TProxy is disabled.
-  - Persistent across reboot via `dnsku-tproxy-routing.service` (or equivalent
+    yasuradns-owned mark/table entries when TProxy is disabled.
+  - Persistent across reboot via `yasuradns-tproxy-routing.service` (or equivalent
     systemd network/pre-up hook) invoking the helper's typed route operation;
     the unit is installed/disabled with TProxy state.
   - If an operator already created the same rule/route manually, adoption is
@@ -720,7 +719,7 @@ queries transparently.
 - **Interaction with ACL/nftables:** the mangle chain runs at prerouting
   priority mangle before the filter hook; the `skip4`/`skip6` sets keep
   private/reserved destinations on normal delivery, and the separate
-  `trustng_dns` ACL tables still enforce allowed clients. TProxy does not
+  `yasuradns_dns` ACL tables still enforce allowed clients. TProxy does not
   replace or bypass the client ACL.
 - **Apply/status:** validate `/etc/tproxy.conf` with `nft -c -f`, validate
   Unbound with patched `unbound-checkconf`, apply rules and routing via helper,
@@ -742,7 +741,7 @@ queries transparently.
   test/checkconf smoke. The installer installs the pinned binaries or builds
   them from the local source tarball/checksum; it refuses a binary that lacks
   either `filter-database` or `bloomfilter-*` support.
-- **Supervision:** dnsku ships a systemd drop-in for `unbound.service` with
+- **Supervision:** yasuradns ships a systemd drop-in for `unbound.service` with
   `Restart=always` and bounded `RestartSec`/start-limit, so a crashed Unbound
   comes back automatically. The helper also verifies the unit is enabled and
   supervised as part of health checks. Each crash/restart emits a panel event
@@ -870,9 +869,9 @@ import_reports(id, ts, status, summary_json, log_job_id)
 ```
 
 Secrets at rest: SNMP community, TOTP secrets, and any future credentials live
-in `settings`/`users` inside `/var/lib/dnsku/dnsku.db` (owned
-`dnsku:dnsku`, 0600); TOTP secrets are encrypted with a key held by the
-helper/dnsku configuration, and API responses mask them. The only exception is
+in `settings`/`users` inside `/var/lib/yasuradns/yasuradns.db` (owned
+`yasuradns:yasuradns`, 0600); TOTP secrets are encrypted with a key held by the
+helper/yasuradns configuration, and API responses mask them. The only exception is
 the one-time TOTP enrollment material shown to its owner.
 
 ## 10. HTTP API (initial release surface)
@@ -1028,7 +1027,7 @@ Keyword search runs as a capped streaming job.
 **Clients** — CIDR tables (v4/v6), bulk paste, overlap detection, and a
 **lockout guard**: if the operator's current source IP is not covered by the
 new set, applying requires an explicit typed confirmation. Applying also
-verifies `trustng_dns` table/sets from kernel state.
+verifies `yasuradns_dns` table/sets from kernel state.
 
 **Lamanlabuh** — sinkhole IPs (A/AAAA) with validation, "Uji" button that
 queries a known blocked domain and shows the answer, default restore.
@@ -1098,7 +1097,7 @@ QR/recovery codes, active sessions (view/end).
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────┐
-│ TRUST-NG   Unbound ● 1.26.0   143 q/s   [3 perubahan]   ⌘K   ◐   AD ▾    │
+│ YasuraDNS   Unbound ● 1.26.0   143 q/s   [3 perubahan]   ⌘K   ◐   AD ▾    │
 ├────────────┬─────────────────────────────────────────────────────────────┤
 │ Ringkasan  │ Proteksi / Whitelist                                        │
 │            │ Whitelist domain            [+ Tambah] [Tempel massal] [Ekspor]
@@ -1116,7 +1115,7 @@ QR/recovery codes, active sessions (view/end).
 
 ### 11.4 Design system
 
-Reuse the M2C / Ingat.in / TRUST-NG system already documented in
+Reuse the M2C / Ingat.in / YasuraDNS system already documented in
 `manage/manage/DESIGN.md` and `dnsmanage/DESIGN.md`:
 
 - Light-first, green `#006D36` functional accent; dark theme remaps semantic
@@ -1165,7 +1164,7 @@ Reuse the M2C / Ingat.in / TRUST-NG system already documented in
 - No CDN: bundled fonts/icons/charts so an isolated appliance renders fully.
 - Backups: every apply keeps the previous managed files; the installer keeps
   a pre-cutover tarball of `/var/www/manage`, `/etc/unbound`, legacy auth DB,
-  and created dnsku config; migration script creates its own backup before
+  and created yasuradns config; migration script creates its own backup before
   changes and never deletes legacy files.
 
 ## 13. Deployment and migration
@@ -1173,21 +1172,21 @@ Reuse the M2C / Ingat.in / TRUST-NG system already documented in
 ### 13.1 Artifacts
 
 ```
-dnsku binary (web + subcommands: helper, sampler, blocklist, migrate,
+yasuradns binary (web + subcommands: helper, sampler, blocklist, migrate,
               tproxy-routes, hashpw)
 dist/ embedded SPA
 patches/filterdb.patch, patches/bloomfilter.patch
 build-unbound.sh           (pinned source/checksum + both patches + smoke checks)
 install.sh                 (Debian 12: user, dirs, cert, systemd, nginx,
                             patched Unbound install, migration support)
-nginx/dnsku.conf           (default 40443 vhost template: TLS + reverse proxy + /munin/)
-systemd/dnsku.service      (web, user dnsku, group unbound, 127.0.0.1:8090)
-systemd/dnsku-helper.service
-systemd/dnsku-metrics.timer
-systemd/dnsku-blocklist.timer
-systemd/unbound-dnsku.conf (drop-in: Restart=always, restart policy)
-systemd/dnsku-tproxy-routing.service (oneshot route restore at boot)
-/etc/fail2ban/jail.d/dnsku.local (managed SSH jail template)
+nginx/yasuradns.conf           (default 40443 vhost template: TLS + reverse proxy + /munin/)
+systemd/yasuradns.service      (web, user yasuradns, group unbound, 127.0.0.1:8090)
+systemd/yasuradns-helper.service
+systemd/yasuradns-metrics.timer
+systemd/yasuradns-blocklist.timer
+systemd/unbound-yasuradns.conf (drop-in: Restart=always, restart policy)
+systemd/yasuradns-tproxy-routing.service (oneshot route restore at boot)
+/etc/fail2ban/jail.d/yasuradns.local (managed SSH jail template)
 ```
 
 Retained from the current repo and production reference: `conf/sources.txt` as
@@ -1202,13 +1201,13 @@ install/apply.
 nginx is already running on the box, so cutover is a vhost switch, not a
 port takeover.
 
-1. Install/build and verify patched Unbound; install binary, create `dnsku`
-   user (member of `unbound`), dirs `/var/lib/dnsku`, `/run/dnsku`; install
+1. Install/build and verify patched Unbound; install binary, create `yasuradns`
+   user (member of `unbound`), dirs `/var/lib/yasuradns`, `/run/yasuradns`; install
    helper token and helper/web units; install Unbound supervision drop-in;
    ensure `nftables.service` is enabled and applied/verified.
-2. Upgrade `/etc/nginx/ssl/trustng.crt` in place with a SAN certificate
+2. Upgrade `/etc/nginx/ssl/yasuradns.crt` in place with a SAN certificate
    (hostname + all local IPs); keep the key; print the SHA-256 fingerprint.
-3. Install `dnsku-helper` + `dnsku` (bound to `127.0.0.1:8090`), install
+3. Install `yasuradns-helper` + `yasuradns` (bound to `127.0.0.1:8090`), install
    metrics/blocklist timers, TProxy routing unit (enabled only when TProxy is
    applied), and fail2ban template.
 4. Add a temporary nginx server block on **`:40444`** (same cert) proxying to
@@ -1216,7 +1215,7 @@ port takeover.
 5. First-run wizard on `:40444`: set superuser password (optionally 2FA) →
    import scan/migration report → review conflicts/custom snippet → backup →
    create draft → apply (with health checks). Legacy config untouched.
-   `dnsku migrate --yes` is available for automated migration with the same
+   `yasuradns migrate --yes` is available for automated migration with the same
    backup/rollback semantics.
 6. Cutover in a short maintenance window: point the `:40443` vhost's `location
    /` at `127.0.0.1:8090` (keep the `/munin/` block), `nginx -t && systemctl
@@ -1225,12 +1224,12 @@ port takeover.
    (`update-blocklist.timer`, `trustng-metrics.timer`) and stop
    `php8.2-fpm`. Legacy Munin is retained temporarily for Repair Graph.
 7. Rollback path: restore the original vhost from the pre-cutover backup,
-   re-enable legacy timers/PHP-FPM, stop dnsku. `/var/www/manage`, the legacy
+   re-enable legacy timers/PHP-FPM, stop yasuradns. `/var/www/manage`, the legacy
    auth DB, and the `/etc/unbound` snapshot are never deleted.
 
 ### 13.3 Updates
 
-Single binary replacement + `systemctl restart dnsku dnsku-helper`; SQLite
+Single binary replacement + `systemctl restart yasuradns yasuradns-helper`; SQLite
 migrations run on start (forward-only, with a pre-migration automatic backup).
 Patched Unbound updates are built/verified by `build-unbound.sh` and installed
 only after `unbound-checkconf` and directive-support smoke tests pass; keep the
@@ -1238,7 +1237,7 @@ previous binary for rollback.
 
 ## 14. Phases
 
-**Initial release (TRUST-NG v2.0, this design):** everything in §8–§13:
+**Initial release (YasuraDNS v2.0, this design):** everything in §8–§13:
 apply pipeline, importer + migration script (`--yes`), users/roles/2FA/audit,
 security (fail2ban SSH, lockout list, web/SSH ports), maintenance (reload,
 restart, update blocklist, repair graph, safe reset, reboot), TProxy with
@@ -1316,9 +1315,9 @@ multi-tenant.
 - nginx vhost details (SSE buffering off, proxy timeouts, forwarded-header
   trust restricted to loopback, CSP) verified against the installed nginx.
 - Whether the helper uses HTTP-over-UDS or a length-prefixed JSON protocol.
-- TOTP encryption-at-rest key management between dnsku and helper.
-- Final product naming (repo/binary `dnsku` is a working name; brand stays
-  TRUST-NG).
+- TOTP encryption-at-rest key management between yasuradns and helper.
+- Final product naming (repo/binary `yasuradns` is a working name; brand stays
+  YasuraDNS).
 
 ## 17. Decisions made with the human partner
 
@@ -1330,14 +1329,14 @@ multi-tenant.
    retained temporarily only for Repair Graph.
 3. **Stack:** single Go binary + embedded React/TS SPA; appliance-friendly, no
    PHP/Node at runtime, SQLite source of truth, typed root helper.
-4. **UI language:** Indonesian, same as today; product brand TRUST-NG.
+4. **UI language:** Indonesian, same as today; product brand YasuraDNS.
 5. **Activation policy:** reload when reload-safe; startup-only changes name
    the reason, require explicit confirmation that Unbound restarts (DNS pause
    ~2–5 s), run inside the job, health-check, and auto-rollback on failure.
 6. **Serving:** nginx stays the TLS front end, default port `40443`
    configurable from Security; Go binds loopback `127.0.0.1:8090`.
 7. **Reliability:** helper owns privilege; nftables enabled and kernel-verified
-   (trustng_dns table/sets, operator IP + loopback allowed); Unbound supervised
+   (yasuradns_dns table/sets, operator IP + loopback allowed); Unbound supervised
    with `Restart=always`, crash evidence/events, CDB validate-before-swap,
    `.prev` fallback, post-swap health check; failures never look successful.
 8. **TProxy:** must work with Unbound transparent flags and `/etc/tproxy.conf`

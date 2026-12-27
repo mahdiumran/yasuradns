@@ -7,7 +7,7 @@ import (
 )
 
 func TestConcurrentFirstMigration(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "dnsku.db")
+	path := filepath.Join(t.TempDir(), "yasuradns.db")
 	errs := make(chan error)
 	for range 4 {
 		go func() {

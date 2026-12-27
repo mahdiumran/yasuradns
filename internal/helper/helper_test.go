@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"dnsku/internal/apply"
-	"dnsku/internal/configstate"
-	"dnsku/internal/render"
+	"yasuradns/internal/apply"
+	"yasuradns/internal/configstate"
+	"yasuradns/internal/render"
 )
 
 func testServer(t *testing.T, deps Deps) (*Client, func()) {

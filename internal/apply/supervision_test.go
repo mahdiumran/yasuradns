@@ -6,8 +6,8 @@ import (
 	"os"
 	"testing"
 
-	"dnsku/internal/engine"
-	"dnsku/internal/render"
+	"yasuradns/internal/engine"
+	"yasuradns/internal/render"
 )
 
 type fakeEngineChecker struct {

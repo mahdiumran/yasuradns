@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"dnsku/internal/db"
+	"yasuradns/internal/db"
 )
 
 func testDB2(t *testing.T) *sql.DB {

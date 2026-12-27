@@ -1,13 +1,13 @@
-# TRUST-NG v2 M6 — Monitoring, Statistics & Activity Implementation Plan
+# YasuraDNS v2 M6 — Monitoring, Statistics & Activity Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans. Steps use checkbox syntax (`- [ ]`). Every task ends with passing tests and one commit.
 
 **Goal:** Deliver the reorganized monitoring surface: a 60 s metrics sampler with rollups, statistics APIs and SSE, live clients, live request view with explicit opt-in streaming, snapshot-backed Permintaan, unified Aktivitas timeline, dashboard charts, and all charts rendered with bundled assets (no CDN).
 
-**Architecture:** `dnsku sampler` (cron via `dnsku-metrics.timer`) calls the helper's typed `stats.dump`/`stats.clients` ops and stores 60 s rows in `metrics_samples`; rollups aggregate into `metrics_rollup` (1 m and 1 h). The web process serves read-only stats APIs and an SSE stream (`stats_noreset` deltas). `extended-statistics` (enabled by M4) supplies response-time percentiles; older/unsupported builds degrade gracefully with an explicit "tidak tersedia" state. Permintaan uses `dump_requestlist` snapshots and optional opt-in query-log tailing with a bounded ring buffer. Aktivitas is derived from `events` plus audit/job records.
+**Architecture:** `yasuradns sampler` (cron via `yasuradns-metrics.timer`) calls the helper's typed `stats.dump`/`stats.clients` ops and stores 60 s rows in `metrics_samples`; rollups aggregate into `metrics_rollup` (1 m and 1 h). The web process serves read-only stats APIs and an SSE stream (`stats_noreset` deltas). `extended-statistics` (enabled by M4) supplies response-time percentiles; older/unsupported builds degrade gracefully with an explicit "tidak tersedia" state. Permintaan uses `dump_requestlist` snapshots and optional opt-in query-log tailing with a bounded ring buffer. Aktivitas is derived from `events` plus audit/job records.
 
-**Spec:** `docs/superpowers/specs/2026-11-26-trustng-dnsku-control-plane-design.md` (§8.5, §9 metrics tables, §10, §11 Statistik/Permintaan/Aktivitas/Dashboard, §15)
-**Master roadmap:** `docs/superpowers/plans/2026-12-22-dnsku-v2-master-roadmap.md`
+**Spec:** `docs/superpowers/specs/2026-11-26-yasuradns-control-plane-design.md` (§8.5, §9 metrics tables, §10, §11 Statistik/Permintaan/Aktivitas/Dashboard, §15)
+**Master roadmap:** `docs/superpowers/plans/2026-12-22-yasuradns-v2-master-roadmap.md`
 **Depends on:** M1 (API/SSE/jobs/events/helper), M2 (patched engine/status), M4 (options: `extended-statistics`, query streaming setting).
 
 ## Scope
@@ -29,7 +29,7 @@ M6 owns sampler + timers + retention, metrics/statistics APIs + SSE + export, Da
 ## File Structure
 
 ```
-cmd/dnsku/sampler.go                   # `dnsku sampler` subcommand entrypoint
+cmd/yasuradns/sampler.go                   # `yasuradns sampler` subcommand entrypoint
 internal/metrics/types.go              # Sample, Rollup, Delta, Snapshot types
 internal/metrics/sampler.go            # read helper stats, compute deltas, insert
 internal/metrics/sampler_test.go
@@ -50,7 +50,7 @@ internal/api/activity_handlers_test.go
 internal/activity/activity.go          # event aggregation/query
 internal/requests/ring.go              # bounded ring buffer + log tailer (opt-in)
 internal/requests/ring_test.go
-systemd/dnsku-metrics.timer
+systemd/yasuradns-metrics.timer
 web/src/routes/dashboard.tsx           # upgrade with charts/cards
 web/src/routes/statistics.tsx
 web/src/routes/requests.tsx
@@ -181,20 +181,20 @@ git add internal/metrics && git commit -m "feat: metrics sampler with delta wrap
 
 ---
 
-### Task 5: `dnsku sampler` subcommand and timer
+### Task 5: `yasuradns sampler` subcommand and timer
 
 **Files:**
-- Create: `cmd/dnsku/sampler.go`, `systemd/dnsku-metrics.timer`, `systemd/dnsku-metrics.service` (oneshot)
+- Create: `cmd/yasuradns/sampler.go`, `systemd/yasuradns-metrics.timer`, `systemd/yasuradns-metrics.service` (oneshot)
 - Modify: `internal/deploy/templates_test.go`, `install.sh`
 
 **Interfaces:**
 - Consumes: Task 4, helper socket.
-- Produces: `dnsku sampler` connects to helper (service user/member of `unbound`/helper group per M1), runs `Once` with timeout, exits non-zero on failure without partial writes. systemd timer: `OnCalendar=*:0/1`, `Persistent=true`, service `Type=oneshot`.
+- Produces: `yasuradns sampler` connects to helper (service user/member of `unbound`/helper group per M1), runs `Once` with timeout, exits non-zero on failure without partial writes. systemd timer: `OnCalendar=*:0/1`, `Persistent=true`, service `Type=oneshot`.
 
-- [ ] **Step 1: Write failing tests** — template test asserts timer 60 s cadence, persistent, runs as `dnsku` user, ExecStart `dnsku sampler`; CLI test with fake helper socket / `--once --dry-run`; exit code on unavailable Unbound is non-zero but throttled event logged.
+- [ ] **Step 1: Write failing tests** — template test asserts timer 60 s cadence, persistent, runs as `yasuradns` user, ExecStart `yasuradns sampler`; CLI test with fake helper socket / `--once --dry-run`; exit code on unavailable Unbound is non-zero but throttled event logged.
 - [ ] **Step 2: Run to fail.**
-- [ ] **Step 3: Implement** subcommand using existing config/env paths, systemd unit templates, install.sh install+enable timer only when `dnsku-helper` active. Document sampled-at alignment.
-- [ ] **Step 4: Verify** — `go test ./cmd/dnsku ./internal/deploy -race`, `bash -n install.sh`.
+- [ ] **Step 3: Implement** subcommand using existing config/env paths, systemd unit templates, install.sh install+enable timer only when `yasuradns-helper` active. Document sampled-at alignment.
+- [ ] **Step 4: Verify** — `go test ./cmd/yasuradns ./internal/deploy -race`, `bash -n install.sh`.
 - [ ] **Step 5: Commit**
 
 ```bash

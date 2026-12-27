@@ -8,16 +8,17 @@ import (
 	"fmt"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"time"
 	"unicode/utf8"
 
-	"dnsku/internal/audit"
-	"dnsku/internal/auth"
-	"dnsku/internal/blocklist"
-	"dnsku/internal/configstate"
-	"dnsku/internal/httpx"
-	"dnsku/internal/protection"
+	"yasuradns/internal/audit"
+	"yasuradns/internal/auth"
+	"yasuradns/internal/blocklist"
+	"yasuradns/internal/configstate"
+	"yasuradns/internal/httpx"
+	"yasuradns/internal/protection"
 )
 
 const sourceTestRejectedPreview = 100
@@ -426,8 +427,8 @@ func (s *Server) blocklistOptions(st protection.State, fetch bool) blocklist.Run
 	return blocklist.RunOptions{
 		Sources:         append([]blocklist.BlocklistSource(nil), st.Sources...),
 		LocalBlacklist:  append([]blocklist.BlacklistEntry(nil), st.Blacklist...),
-		SourceCachePath: s.rootPath("/var/lib/dnsku/blocklist/source.norm"),
-		StagingDir:      s.rootPath("/var/lib/dnsku/staging/blocklist"),
+		SourceCachePath: s.rootPath("/var/lib/yasuradns/blocklist/source.norm"),
+		StagingDir:      s.rootPath("/var/lib/yasuradns/staging/blocklist"),
 		CDBTarget:       target,
 		CDBPrev:         target + ".prev",
 		MinDomains:      blocklist.DefaultMinDomains,
@@ -479,7 +480,15 @@ func (s *Server) handleBlocklistUpdate(w http.ResponseWriter, r *http.Request, s
 		httpx.WriteProblem(w, http.StatusInternalServerError, "internal_error", "gagal memuat state proteksi")
 		return
 	}
-	opts := s.blocklistOptions(st, fetch)
+	jobID, runID, err := s.startBlocklistJob(ctx, st, fetch, sess, clientIP(r))
+	if err != nil {
+		httpx.WriteProblem(w, http.StatusInternalServerError, "internal_error", "gagal membuat job blocklist")
+		return
+	}
+	httpx.WriteData(w, http.StatusAccepted, map[string]any{"job_id": jobID, "run_id": runID}, nil)
+}
+
+func (s *Server) startBlocklistJob(ctx context.Context, st protection.State, fetch bool, sess auth.Session, ip string) (string, int64, error) {
 	params := map[string]any{
 		"fetch":        fetch,
 		"source_count": enabledSourceCount(st.Sources),
@@ -487,20 +496,49 @@ func (s *Server) handleBlocklistUpdate(w http.ResponseWriter, r *http.Request, s
 	}
 	job, err := s.Jobs.Create(ctx, "blocklist.update", sess.UserID, params)
 	if err != nil {
-		httpx.WriteProblem(w, http.StatusInternalServerError, "internal_error", "gagal membuat job blocklist")
-		return
+		return "", 0, err
 	}
 	startedAt := s.now().UTC().Format(time.RFC3339Nano)
 	res, err := s.DB.ExecContext(ctx, `INSERT INTO blocklist_runs(started_at, status, source_count, job_id) VALUES(?,?,?,?)`,
 		startedAt, "running", enabledSourceCount(st.Sources), job.ID)
 	if err != nil {
 		_ = s.Jobs.Finish(ctx, job.ID, "failed", nil, err.Error())
-		httpx.WriteProblem(w, http.StatusInternalServerError, "internal_error", "gagal mencatat run blocklist")
-		return
+		return "", 0, err
 	}
 	runID, _ := res.LastInsertId()
-	go s.runBlocklistJob(job.ID, runID, opts, sess, clientIP(r))
-	httpx.WriteData(w, http.StatusAccepted, map[string]any{"job_id": job.ID, "run_id": runID}, nil)
+	go s.runBlocklistJob(job.ID, runID, s.blocklistOptions(st, fetch), sess, ip)
+	return job.ID, runID, nil
+}
+
+// rebuildLocalBlacklist puts manual entries changed by an apply into the CDB,
+// from the stored source snapshot. The entries only take effect through it.
+func (s *Server) rebuildLocalBlacklist(ctx context.Context, state, prev configstate.State, sess auth.Session, ip string, logf func(string, ...any)) {
+	values := func(st configstate.State) []string {
+		out := make([]string, 0, len(st.Blacklist))
+		for _, e := range st.Blacklist {
+			out = append(out, e.Value)
+		}
+		slices.Sort(out)
+		return out
+	}
+	if slices.Equal(values(state), values(prev)) {
+		return
+	}
+	if active, err := s.Jobs.Active(ctx, "blocklist.update"); err == nil && active {
+		logf("blacklist manual berubah, tetapi Update Blacklist sedang berjalan; jalankan sekali lagi setelah selesai")
+		return
+	}
+	st, err := protection.LoadState(ctx, s.DB)
+	if err != nil {
+		logf("blacklist manual gagal dimuat: %v; jalankan Update Blacklist", err)
+		return
+	}
+	jobID, _, err := s.startBlocklistJob(ctx, st, false, sess, ip)
+	if err != nil {
+		logf("blacklist manual belum aktif: %v; jalankan Update Blacklist", err)
+		return
+	}
+	logf("blacklist manual berubah: basis data blokir dibangun ulang (job %s)", jobID)
 }
 
 func errorProblemCode(err error) string {

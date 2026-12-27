@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"dnsku/internal/auth"
-	"dnsku/internal/configstate"
-	"dnsku/internal/httpx"
+	"yasuradns/internal/auth"
+	"yasuradns/internal/configstate"
+	"yasuradns/internal/httpx"
 )
 
 func (s *Server) handleGetLamanlabuh(w http.ResponseWriter, r *http.Request, _ auth.Session) {

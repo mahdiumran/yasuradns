@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"dnsku/internal/engine"
+	"yasuradns/internal/engine"
 )
 
 const systemctlReboot = "/usr/bin/systemctl"

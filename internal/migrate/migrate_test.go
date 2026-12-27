@@ -11,11 +11,11 @@ import (
 	"strings"
 	"testing"
 
-	"dnsku/internal/apply"
-	"dnsku/internal/configstate"
-	"dnsku/internal/db"
-	"dnsku/internal/legacyimport"
-	"dnsku/internal/render"
+	"yasuradns/internal/apply"
+	"yasuradns/internal/configstate"
+	"yasuradns/internal/db"
+	"yasuradns/internal/legacyimport"
+	"yasuradns/internal/render"
 )
 
 type fake struct {

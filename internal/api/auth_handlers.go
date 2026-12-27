@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"dnsku/internal/auth"
-	"dnsku/internal/httpx"
+	"yasuradns/internal/auth"
+	"yasuradns/internal/httpx"
 )
 
 type userInfo struct {
@@ -30,7 +30,7 @@ func (s *Server) userByID(r *http.Request, id int64) (userInfo, error) {
 
 func (s *Server) setSessionCookie(w http.ResponseWriter, sess auth.Session) {
 	http.SetCookie(w, &http.Cookie{
-		Name:     "dnsku_session",
+		Name:     "yasuradns_session",
 		Value:    sess.Token,
 		Path:     "/",
 		HttpOnly: true,
@@ -43,7 +43,7 @@ func (s *Server) setSessionCookie(w http.ResponseWriter, sess auth.Session) {
 
 func (s *Server) clearSessionCookie(w http.ResponseWriter) {
 	http.SetCookie(w, &http.Cookie{
-		Name:     "dnsku_session",
+		Name:     "yasuradns_session",
 		Value:    "",
 		Path:     "/",
 		HttpOnly: true,

@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
-	"dnsku/internal/cdb"
-	"dnsku/internal/configstate"
-	"dnsku/internal/protection"
 	"github.com/miekg/dns"
+	"yasuradns/internal/cdb"
+	"yasuradns/internal/configstate"
+	"yasuradns/internal/protection"
 )
 
 const DefaultServer = "127.0.0.1:53"

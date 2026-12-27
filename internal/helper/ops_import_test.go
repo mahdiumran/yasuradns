@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"dnsku/internal/apply"
-	"dnsku/internal/backup"
-	"dnsku/internal/db"
-	"dnsku/internal/legacyimport"
+	"yasuradns/internal/apply"
+	"yasuradns/internal/backup"
+	"yasuradns/internal/db"
+	"yasuradns/internal/legacyimport"
 )
 
 func TestImportAndBackupOps(t *testing.T) {
@@ -30,7 +30,7 @@ func TestImportAndBackupOps(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	d, err := db.OpenAndMigrate(ctx, filepath.Join(dir, "dnsku.db"))
+	d, err := db.OpenAndMigrate(ctx, filepath.Join(dir, "yasuradns.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"dnsku/internal/apply"
-	"dnsku/internal/helper"
-	"dnsku/internal/render"
+	"yasuradns/internal/apply"
+	"yasuradns/internal/helper"
+	"yasuradns/internal/render"
 )
 
 // portTestEnv fails `nginx -t` / `sshd -t` on demand.

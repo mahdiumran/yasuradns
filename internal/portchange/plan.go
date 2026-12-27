@@ -58,16 +58,16 @@ func VhostPort(content string) (int, bool) {
 // RewriteVhost changes only the `listen ... ssl;` port lines.
 func RewriteVhost(content string, port int) (string, error) {
 	if _, ok := VhostPort(content); !ok {
-		return "", errors.New("baris listen tidak ditemukan di vhost dnsku")
+		return "", errors.New("baris listen tidak ditemukan di vhost yasuradns")
 	}
 	return vhostListen.ReplaceAllString(content, "${1}"+strconv.Itoa(port)+"${3}"), nil
 }
 
 func SSHDropin(port int) string {
-	return "# Dikelola dnsku; jangan ubah manual.\nPort " + strconv.Itoa(port) + "\n"
+	return "# Dikelola yasuradns; jangan ubah manual.\nPort " + strconv.Itoa(port) + "\n"
 }
 
-// DropinPort returns the port defined by dnsku's sshd drop-in.
+// DropinPort returns the port defined by yasuradns's sshd drop-in.
 func DropinPort(content string) (int, bool) {
 	m := dropinPort.FindStringSubmatch(strings.ReplaceAll(content, "\r", ""))
 	if m == nil {

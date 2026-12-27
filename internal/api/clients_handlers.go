@@ -8,9 +8,9 @@ import (
 	"strconv"
 	"strings"
 
-	"dnsku/internal/auth"
-	"dnsku/internal/configstate"
-	"dnsku/internal/httpx"
+	"yasuradns/internal/auth"
+	"yasuradns/internal/configstate"
+	"yasuradns/internal/httpx"
 )
 
 type clientEntry struct {

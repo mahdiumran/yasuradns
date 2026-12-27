@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"dnsku/internal/cdb"
+	"yasuradns/internal/cdb"
 )
 
 const (

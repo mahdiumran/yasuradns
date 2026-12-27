@@ -19,25 +19,25 @@ import (
 	"syscall"
 	"time"
 
-	"dnsku/internal/api"
-	"dnsku/internal/apply"
-	"dnsku/internal/auth"
-	"dnsku/internal/backup"
-	"dnsku/internal/blocklist"
-	"dnsku/internal/config"
-	"dnsku/internal/configstate"
-	"dnsku/internal/db"
-	"dnsku/internal/engine"
-	"dnsku/internal/helper"
-	"dnsku/internal/jobs"
-	"dnsku/internal/legacyimport"
-	"dnsku/internal/metrics"
-	"dnsku/internal/render"
+	"yasuradns/internal/api"
+	"yasuradns/internal/apply"
+	"yasuradns/internal/auth"
+	"yasuradns/internal/backup"
+	"yasuradns/internal/blocklist"
+	"yasuradns/internal/config"
+	"yasuradns/internal/configstate"
+	"yasuradns/internal/db"
+	"yasuradns/internal/engine"
+	"yasuradns/internal/helper"
+	"yasuradns/internal/jobs"
+	"yasuradns/internal/legacyimport"
+	"yasuradns/internal/metrics"
+	"yasuradns/internal/render"
 )
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "penggunaan: dnsku <serve|helper|sampler|migrate|update|admin|hashpw> [flags]")
+		fmt.Fprintln(os.Stderr, "penggunaan: yasuradns <serve|helper|sampler|migrate|update|admin|hashpw> [flags]")
 		os.Exit(2)
 	}
 	switch os.Args[1] {
@@ -74,7 +74,7 @@ func main() {
 	case "hashpw":
 		runHashPW(os.Args[2:])
 	case "version":
-		fmt.Println("dnsku", config.Version)
+		fmt.Println("yasuradns", config.Version)
 	default:
 		fmt.Fprintf(os.Stderr, "perintah tidak dikenal: %s\n", os.Args[1])
 		os.Exit(2)
@@ -92,8 +92,8 @@ func serve(args []string) error {
 		if err := os.MkdirAll(root, 0755); err != nil {
 			return err
 		}
-		if dbPath == "/var/lib/dnsku/dnsku.db" {
-			dbPath = filepath.Join(root, "var/lib/dnsku/dnsku.db")
+		if dbPath == "/var/lib/yasuradns/yasuradns.db" {
+			dbPath = filepath.Join(root, "var/lib/yasuradns/yasuradns.db")
 		}
 	}
 	ctx := context.Background()
@@ -123,14 +123,14 @@ func serve(args []string) error {
 		ops = helper.DirectCaller{Deps: helper.Deps{Env: env, DB: d, Paths: paths, Migration: devMigration(root, dbPath)}}
 		engineChecker = engine.NewChecker(env)
 		applier = apply.New(env, apply.Options{
-			StagingDir:    filepath.Join(root, "run/dnsku/staging"),
+			StagingDir:    filepath.Join(root, "run/yasuradns/staging"),
 			AllowTakeover: true,
 			Ops:           ops,
 		})
 	} else {
-		tokenPath := os.Getenv("DNSKU_HELPER_TOKEN")
+		tokenPath := os.Getenv("YASURADNS_HELPER_TOKEN")
 		if tokenPath == "" {
-			tokenPath = "/run/dnsku/helper.token"
+			tokenPath = "/run/yasuradns/helper.token"
 		}
 		tok, err := os.ReadFile(tokenPath)
 		if err != nil {
@@ -159,7 +159,7 @@ func serve(args []string) error {
 	} else if n > 0 {
 		slog.Warn("job terputus ditandai gagal", "count", n)
 	}
-	csrfSecret := []byte(os.Getenv("DNSKU_CSRF_SECRET"))
+	csrfSecret := []byte(os.Getenv("YASURADNS_CSRF_SECRET"))
 	secretKey, err := auth.LoadOrCreateKey(filepath.Join(filepath.Dir(dbPath), "secret.key"))
 	if err != nil {
 		return err
@@ -182,13 +182,13 @@ func serve(args []string) error {
 		Handler:           srv.Routes(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
-	ln, err := webListener(cfg.Listen, envOr("DNSKU_PROXY_USER", "www-data"), httpSrv)
+	ln, err := webListener(cfg.Listen, envOr("YASURADNS_PROXY_USER", "www-data"), httpSrv)
 	if err != nil {
 		return err
 	}
 	errCh := make(chan error, 1)
 	go func() {
-		slog.Info("dnsku listening", "addr", cfg.Listen, "dev", cfg.Dev, "version", cfg.Version)
+		slog.Info("yasuradns listening", "addr", cfg.Listen, "dev", cfg.Dev, "version", cfg.Version)
 		errCh <- httpSrv.Serve(ln)
 	}()
 	sig := make(chan os.Signal, 1)
@@ -245,21 +245,21 @@ type helperOptions struct {
 func newHelperFlagSet(name string) (*flag.FlagSet, *helperOptions) {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	opts := &helperOptions{}
-	fs.StringVar(&opts.socket, "socket", envOr("DNSKU_HELPER_SOCKET", "/run/dnsku/helper.sock"), "unix socket path")
-	fs.StringVar(&opts.tokenFile, "token-file", envOr("DNSKU_HELPER_TOKEN", "/run/dnsku/helper.token"), "token file path")
-	fs.StringVar(&opts.stagingDir, "staging-dir", "/run/dnsku/staging", "staging directory")
-	fs.StringVar(&opts.dbPath, "db", envOr("DNSKU_DB", "/var/lib/dnsku/dnsku.db"), "sqlite database path")
-	fs.StringVar(&opts.unboundBin, "unbound-bin", envOr("DNSKU_UNBOUND_BIN", "/usr/local/sbin/unbound"), "unbound binary path")
-	fs.StringVar(&opts.checkconfBin, "checkconf-bin", envOr("DNSKU_CHECKCONF_BIN", "/usr/local/sbin/unbound-checkconf"), "unbound-checkconf path")
-	fs.StringVar(&opts.controlBin, "control-bin", envOr("DNSKU_CONTROL_BIN", "/usr/local/sbin/unbound-control"), "unbound-control path")
+	fs.StringVar(&opts.socket, "socket", envOr("YASURADNS_HELPER_SOCKET", "/run/yasuradns/helper.sock"), "unix socket path")
+	fs.StringVar(&opts.tokenFile, "token-file", envOr("YASURADNS_HELPER_TOKEN", "/run/yasuradns/helper.token"), "token file path")
+	fs.StringVar(&opts.stagingDir, "staging-dir", "/run/yasuradns/staging", "staging directory")
+	fs.StringVar(&opts.dbPath, "db", envOr("YASURADNS_DB", "/var/lib/yasuradns/yasuradns.db"), "sqlite database path")
+	fs.StringVar(&opts.unboundBin, "unbound-bin", envOr("YASURADNS_UNBOUND_BIN", "/usr/local/sbin/unbound"), "unbound binary path")
+	fs.StringVar(&opts.checkconfBin, "checkconf-bin", envOr("YASURADNS_CHECKCONF_BIN", "/usr/local/sbin/unbound-checkconf"), "unbound-checkconf path")
+	fs.StringVar(&opts.controlBin, "control-bin", envOr("YASURADNS_CONTROL_BIN", "/usr/local/sbin/unbound-control"), "unbound-control path")
 	fs.StringVar(&opts.families, "families", "", "comma-separated routing families (v4,v6)")
-	fs.StringVar(&opts.clientUser, "client-user", "", "unprivileged user allowed to call the helper (e.g. dnsku)")
-	fs.StringVar(&opts.socketGroup, "socket-group", "", "group owning the helper socket (e.g. dnsku-helper)")
+	fs.StringVar(&opts.clientUser, "client-user", "", "unprivileged user allowed to call the helper (e.g. yasuradns)")
+	fs.StringVar(&opts.socketGroup, "socket-group", "", "group owning the helper socket (e.g. yasuradns-helper)")
 	return fs, opts
 }
 
 func runTProxyRoutesCommand(action string, args []string) error {
-	fs, opts := newHelperFlagSet("dnsku helper tproxy-routes")
+	fs, opts := newHelperFlagSet("yasuradns helper tproxy-routes")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -303,7 +303,7 @@ func runHelper(args []string) error {
 		}
 		return runTProxyRoutesCommand(action, rest)
 	}
-	fs, opts := newHelperFlagSet("dnsku helper")
+	fs, opts := newHelperFlagSet("yasuradns helper")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}

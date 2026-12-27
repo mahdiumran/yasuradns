@@ -15,7 +15,7 @@ const (
 	StateSucceeded = "succeeded"
 	StateFailed    = "failed"
 
-	// StaleAfter matches TimeoutStartSec in dnsku-update@.service.
+	// StaleAfter matches TimeoutStartSec in yasuradns-update@.service.
 	StaleAfter = time.Hour
 )
 
@@ -66,7 +66,7 @@ func ReadStatus(ctx context.Context, d *sql.DB, now time.Time) (Status, error) {
 	}
 	s.TS = ts
 	if t, err := time.Parse(time.RFC3339Nano, ts); s.State == StateRunning && (err != nil || now.Sub(t) > StaleAfter) {
-		s.State, s.Message = StateFailed, "tidak ada kabar dari proses pembaruan; periksa journalctl -u 'dnsku-update@*'"
+		s.State, s.Message = StateFailed, "tidak ada kabar dari proses pembaruan; periksa journalctl -u 'yasuradns-update@*'"
 	}
 	return s, nil
 }

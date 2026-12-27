@@ -15,10 +15,10 @@ import (
 	"strings"
 	"time"
 
-	"dnsku/internal/audit"
-	"dnsku/internal/configstate"
-	"dnsku/internal/engine"
-	"dnsku/internal/render"
+	"yasuradns/internal/audit"
+	"yasuradns/internal/configstate"
+	"yasuradns/internal/engine"
+	"yasuradns/internal/render"
 )
 
 // import_reports.status values.

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"dnsku/internal/auth"
+	"yasuradns/internal/auth"
 )
 
 // Lowest role per route, written down here on purpose instead of derived from
@@ -45,7 +45,12 @@ func TestEveryRouteEnforcesRole(t *testing.T) {
 		users[role] = id
 	}
 	call := func(method, path, role string, csrf bool) (int, string) {
-		ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond) // ends streams
+		// Only streams need ending; a short limit elsewhere fails on a busy machine.
+		limit := 30 * time.Second
+		if strings.Contains(path, "stream") {
+			limit = time.Second
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), limit)
 		defer cancel()
 		// Broken JSON: enough to pass the guards, not enough to change anything.
 		req := httptest.NewRequestWithContext(ctx, method, path, strings.NewReader("{"))
@@ -54,7 +59,7 @@ func TestEveryRouteEnforcesRole(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			req.AddCookie(&http.Cookie{Name: "dnsku_session", Value: sess.Token})
+			req.AddCookie(&http.Cookie{Name: "yasuradns_session", Value: sess.Token})
 			if csrf {
 				req.Header.Set("X-CSRF-Token", auth.CSRFToken(sess.Token, e.srv.CSRFSecret))
 			}

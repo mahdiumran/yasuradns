@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"dnsku/internal/configstate"
+	"yasuradns/internal/configstate"
 )
 
 func TestBloomfilterRenderDefaultsZonesAndCheckconf(t *testing.T) {
@@ -141,9 +141,9 @@ func TestBloomfilterClassification(t *testing.T) {
 
 func checkBloomfilterConf(t *testing.T, root string, files map[string][]byte) error {
 	t.Helper()
-	checker := "/tmp/dnsku-unbound-out/unbound-checkconf"
+	checker := "/tmp/yasuradns-unbound-out/unbound-checkconf"
 	if info, err := os.Stat(checker); err != nil || info.Mode()&0111 == 0 {
-		t.Skip("patched /tmp/dnsku-unbound-out/unbound-checkconf unavailable")
+		t.Skip("patched /tmp/yasuradns-unbound-out/unbound-checkconf unavailable")
 	}
 
 	// Checkconf resolves include paths on disk, so materialize only the rendered

@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
-	"dnsku/internal/diff"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -18,13 +17,14 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"yasuradns/internal/diff"
 
-	"dnsku/internal/apply"
-	"dnsku/internal/audit"
-	"dnsku/internal/auth"
-	"dnsku/internal/configstate"
-	"dnsku/internal/db"
-	"dnsku/internal/render"
+	"yasuradns/internal/apply"
+	"yasuradns/internal/audit"
+	"yasuradns/internal/auth"
+	"yasuradns/internal/configstate"
+	"yasuradns/internal/db"
+	"yasuradns/internal/render"
 )
 
 type testEnv struct {
@@ -41,9 +41,9 @@ type testEnv struct {
 
 func newTestEnv(t *testing.T, dev, allowTakeover bool) *testEnv {
 	t.Helper()
-	t.Setenv("DNSKU_DEV_ADMIN_PASSWORD", "dev-test-admin-password")
+	t.Setenv("YASURADNS_DEV_ADMIN_PASSWORD", "dev-test-admin-password")
 	root := t.TempDir()
-	dsn := filepath.Join(root, "var/lib/dnsku/dnsku.db")
+	dsn := filepath.Join(root, "var/lib/yasuradns/yasuradns.db")
 	d, err := db.OpenAndMigrate(context.Background(), dsn)
 	if err != nil {
 		t.Fatal(err)
@@ -51,7 +51,7 @@ func newTestEnv(t *testing.T, dev, allowTakeover bool) *testEnv {
 	t.Cleanup(func() { d.Close() })
 	sim := &apply.SimulatedEnv{}
 	applier := apply.New(sim, apply.Options{
-		StagingDir:    filepath.Join(root, "var/lib/dnsku/staging"),
+		StagingDir:    filepath.Join(root, "var/lib/yasuradns/staging"),
 		AllowTakeover: allowTakeover,
 	})
 	srv := New(Deps{
@@ -128,7 +128,7 @@ func (e *testEnv) rawRequest(t *testing.T, method, path string, body any, withAu
 	defer resp.Body.Close()
 	e.lastCookie = nil
 	for _, c := range resp.Cookies() {
-		if c.Name == "dnsku_session" {
+		if c.Name == "yasuradns_session" {
 			e.lastCookie = c
 		}
 	}
@@ -572,7 +572,7 @@ func TestApplyAndDiscardAndVersionRestore(t *testing.T) {
 	foundDiff := false
 	for _, f := range files {
 		m := f.(map[string]any)
-		if strings.HasSuffix(m["path"].(string), "dnsku-lamanlabuh.conf") {
+		if strings.HasSuffix(m["path"].(string), "yasuradns-lamanlabuh.conf") {
 			patch, _ := m["patch"].(string)
 			if strings.Contains(patch, `+local-data: "blacklist. 60 IN A 2.2.2.2"`) {
 				foundDiff = true

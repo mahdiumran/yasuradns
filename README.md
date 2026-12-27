@@ -9,8 +9,7 @@
 
 YasuraDNS adalah panel web untuk mengelola server DNS
 [Unbound](https://nlnetlabs.nl/projects/unbound/) dengan pemfilteran domain, dipasang
-langsung di satu VPS Debian 12. Nama teknisnya `dnsku` (binary, layanan systemd, dan
-folder data).
+langsung di satu VPS Debian 12.
 
 ## Filosofi
 
@@ -46,7 +45,8 @@ sendiri.
 
 ## Instalasi cepat
 
-Butuh Debian 12, akses root, dan internet.
+Butuh Debian 12, akses root, internet, dan RAM minimal 2 GB (bloomfilter bawaan memakai
+sekitar 512 MB, dan lebih saat Unbound memuat ulang).
 
 ```sh
 sudo apt-get install -y git
@@ -81,7 +81,7 @@ vhost dan tidak membuat akun; ikuti bagian Cutover di [runbook](docs/runbook.md#
 
 ## Struktur repositori
 
-- `cmd/dnsku` — CLI (`serve`, `helper`, `sampler`, `migrate`, `update`, `admin`,
+- `cmd/yasuradns` — CLI (`serve`, `helper`, `sampler`, `migrate`, `update`, `admin`,
   `hashpw`, `version`).
 - `internal/` — API, autentikasi, state/render/diff/apply konfigurasi, protokol
   helper, jobs/SSE, audit, UI web tertanam, dan `internal/engine` (pemeriksaan
@@ -90,7 +90,7 @@ vhost dan tidak membuat akun; ikuti bagian Cutover di [runbook](docs/runbook.md#
 - `web/` — SPA React 19 + Vite + Tailwind (UI berbahasa Indonesia, font/aset
   dibundel).
 - `systemd/`, `nginx/`, `install.sh` — artefak deployment Debian 12, termasuk
-  `systemd/unbound-dnsku.conf` (drop-in supervisi Unbound).
+  `systemd/unbound-yasuradns.conf` (drop-in supervisi Unbound).
 - `engine/unbound-version.env`, `patches/`, `build-unbound.sh`,
   `scripts/unbound/verify-engine.sh` — checksum source Unbound 1.26 yang
   di-pin, patch filter-database + bloomfilter YasuraDNS, build yang dapat
@@ -106,7 +106,7 @@ setelah mengubah `web/`; `make build` tidak membangunnya ulang.
 ```sh
 (cd web && npm ci)  # sekali, sebelum make web
 make web            # npm run build, hasilnya ke internal/webui/dist
-make build          # bin/dnsku
+make build          # bin/yasuradns
 make vet
 make test           # go test ./...
 
@@ -116,22 +116,22 @@ npm run e2e         # Playwright terhadap server dev
 
 cd ..
 bash -n install.sh build-unbound.sh scripts/unbound/verify-engine.sh
-./build-unbound.sh --work /tmp/dnsku-unbound-build
-./scripts/unbound/verify-engine.sh /tmp/dnsku-unbound-build/out
+./build-unbound.sh --work /tmp/yasuradns-unbound-build
+./scripts/unbound/verify-engine.sh /tmp/yasuradns-unbound-build/out
 ```
 
-`make build` mengompilasi `bin/dnsku` dengan SPA tertanam; `make test` dan
+`make build` mengompilasi `bin/yasuradns` dengan SPA tertanam; `make test` dan
 `make vet` membungkus perintah Go.
 
 ## Mode pengembangan
 
 ```sh
 make build
-./bin/dnsku serve --dev --root /tmp/dnsku-dev --listen 127.0.0.1:8090
+./bin/yasuradns serve --dev --root /tmp/yasuradns-dev --listen 127.0.0.1:8090
 ```
 
 Mode dev menyimpan DB SQLite di bawah `--root`, membuat akun `admin` dengan
-kata sandi `admin` (atau nilai `DNSKU_DEV_ADMIN_PASSWORD` bila diset), memakai
+kata sandi `admin` (atau nilai `YASURADNS_DEV_ADMIN_PASSWORD` bila diset), memakai
 lingkungan penerapan simulasi dengan takeover diizinkan, dan menyajikan SPA
 tertanam. Server dev SPA mem-proxy `/api` ke `http://127.0.0.1:8090`.
 
@@ -157,10 +157,10 @@ memakan satu penulisan disk per query dan file lognya dibatasi 32 MiB. Lihat bag
 ## Model keamanan
 
 - Helper adalah satu-satunya komponen root; pemanggil diautentikasi lewat UID
-  peer socket (root atau user `dnsku`) dan token bersama (0640
-  `root:dnsku-helper`; grup ini hanya berisi `dnsku`). Operasi berupa enum
+  peer socket (root atau user `yasuradns`) dan token bersama (0640
+  `root:yasuradns-helper`; grup ini hanya berisi `yasuradns`). Operasi berupa enum
   tertutup; tidak ada interpolasi shell.
-- Proses web berjalan sebagai `dnsku:unbound`, hanya mendengarkan di Unix
+- Proses web berjalan sebagai `yasuradns:unbound`, hanya mendengarkan di Unix
   socket, dan mengandalkan nginx untuk TLS. Sesi disimpan dalam bentuk hash; setiap
   perubahan memerlukan token CSRF; lockout login diberlakukan.
 - Helper menentukan sendiri file yang ditulis root dan menolak path, binary, atau
@@ -174,7 +174,7 @@ memakan satu penulisan disk per query dan file lognya dibatasi 32 MiB. Lihat bag
   dengan satu generasi `.prev` yang disimpan → probe setelah swap dengan rollback
   otomatis. Build yang gagal tidak pernah menggantikan daftar aktif; lihat
   runbook untuk ukuran CDB, retensi, dan perintah rollback manual.
-- Penulisan ACL klien menghasilkan set nftables `trustng_dns` dan baru dianggap
+- Penulisan ACL klien menghasilkan set nftables `yasuradns_dns` dan baru dianggap
   diterapkan setelah pembacaan ulang kernel memverifikasi loopback dan alamat
   operator yang diharapkan. Mengecualikan operator saat ini dijaga dengan
   konfirmasi ketik.
@@ -182,7 +182,7 @@ memakan satu penulisan disk per query dan file lognya dibatasi 32 MiB. Lihat bag
   `inet mangle` dan policy routing fwmark `0x1` lewat tabel 100. Helper
   memvalidasi dan memverifikasi status nftables/routing; route manual yang sudah
   ada diadopsi, sedangkan pembersihan hanya menghapus status yang tercatat milik
-  dnsku.
+  yasuradns.
 - Opsi bloomfilter memakai engine Unbound yang di-patch dan memerlukan restart
   yang dikonfirmasi; `bloomfilter-size` mengalokasikan memori kira-kira dua kali
   ukuran yang dikonfigurasi. Zona manual dirender sebagai

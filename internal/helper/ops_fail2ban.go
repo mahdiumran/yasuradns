@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"dnsku/internal/fail2ban"
+	"yasuradns/internal/fail2ban"
 )
 
 const (

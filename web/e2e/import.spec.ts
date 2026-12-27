@@ -17,16 +17,16 @@ function seed(path: string, body: string) {
 }
 
 test.beforeAll(async () => {
-  root = mkdtempSync(join(tmpdir(), "dnsku-e2e-import."));
+  root = mkdtempSync(join(tmpdir(), "yasuradns-e2e-import."));
   seed("var/www/manage/whitelist.db", "allowed.example\nboth.example\n");
   seed("var/www/manage/blacklist.local.db", "blocked.example\nboth.example\n");
   seed("var/www/manage/clients.ip", "192.0.2.0/24\n");
   seed("var/www/manage/.htpasswd", "legacyop:$apr1$abcdefgh$0123456789abcdefghijkl\n");
   seed("etc/unbound/unbound.conf", "server:\n    interface: 0.0.0.0\n    harden-glue: yes\n    cookie-secret: \"000102030405060708090a0b0c0d0e0f\"\n");
-  // bin/dnsku was just built by the webServer command in playwright.config.ts.
-  server = spawn("./bin/dnsku", ["serve", "--dev", "--root", root, "--listen", "127.0.0.1:18093"], {
+  // bin/yasuradns was just built by the webServer command in playwright.config.ts.
+  server = spawn("./bin/yasuradns", ["serve", "--dev", "--root", root, "--listen", "127.0.0.1:18093"], {
     cwd: "..",
-    env: { ...process.env, DNSKU_DEV_ADMIN_PASSWORD: "dev-test-admin-password" },
+    env: { ...process.env, YASURADNS_DEV_ADMIN_PASSWORD: "dev-test-admin-password" },
     stdio: "inherit",
   });
   await expect.poll(() => fetch(`${BASE}/api/health`).then((r) => r.status, () => 0)).toBe(200);

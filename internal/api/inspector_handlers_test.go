@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"dnsku/internal/inspector"
 	"github.com/miekg/dns"
+	"yasuradns/internal/inspector"
 )
 
 func setInspectorDeps(e *testEnv, ex inspector.Exchanger) {

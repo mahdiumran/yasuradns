@@ -216,7 +216,7 @@ func (m *Manager) publish(id string, ln Line) {
 func (m *Manager) FailInterrupted(ctx context.Context) (int64, error) {
 	now := m.now().UTC().Format(time.RFC3339Nano)
 	res, err := m.DB.ExecContext(ctx, `UPDATE jobs SET status='failed', finished_at=?, error=? WHERE status IN ('queued','running')`,
-		now, "terputus: proses dnsku berhenti sebelum job selesai")
+		now, "terputus: proses yasuradns berhenti sebelum job selesai")
 	if err != nil {
 		return 0, err
 	}

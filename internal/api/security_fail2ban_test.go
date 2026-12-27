@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"dnsku/internal/apply"
-	"dnsku/internal/helper"
-	"dnsku/internal/render"
+	"yasuradns/internal/apply"
+	"yasuradns/internal/helper"
+	"yasuradns/internal/render"
 )
 
 // missingF2bEnv simulates a host without fail2ban-client.

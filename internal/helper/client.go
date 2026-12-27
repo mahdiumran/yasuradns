@@ -8,8 +8,8 @@ import (
 	"net"
 	"time"
 
-	"dnsku/internal/apply"
-	"dnsku/internal/blocklist"
+	"yasuradns/internal/apply"
+	"yasuradns/internal/blocklist"
 )
 
 type Client struct {

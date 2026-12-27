@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"dnsku/internal/engine"
+	"yasuradns/internal/engine"
 )
 
 type EngineStatus struct {

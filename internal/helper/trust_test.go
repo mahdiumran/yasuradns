@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"dnsku/internal/apply"
-	"dnsku/internal/blocklist"
-	"dnsku/internal/engine"
-	"dnsku/internal/render"
+	"yasuradns/internal/apply"
+	"yasuradns/internal/blocklist"
+	"yasuradns/internal/engine"
+	"yasuradns/internal/render"
 )
 
 func wantCode(t *testing.T, what, code string, err error) {
@@ -57,7 +57,7 @@ func TestWebUserCannotEscalateThroughHelper(t *testing.T) {
 	}
 
 	secret := filepath.Join(root, "shadow")
-	state, db := filepath.Join(root, "var/lib/dnsku"), filepath.Join(root, "etc/unbound/db")
+	state, db := filepath.Join(root, "var/lib/yasuradns"), filepath.Join(root, "etc/unbound/db")
 	for _, d := range []string{state, db} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)

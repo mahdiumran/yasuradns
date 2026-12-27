@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"dnsku/internal/db"
+	"yasuradns/internal/db"
 )
 
 type fakeEvidenceSource struct {

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"dnsku/internal/configstate"
+	"yasuradns/internal/configstate"
 )
 
 func RenderSNMP(s configstate.State) ([]byte, error) {

@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"dnsku/internal/protection"
+	"yasuradns/internal/protection"
 )
 
 type UnboundZonesInput struct{}

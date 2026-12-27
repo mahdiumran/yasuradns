@@ -22,13 +22,13 @@ type Config struct {
 
 func Parse(args []string, getenv func(string) string) (Config, error) {
 	cfg := Config{
-		Listen:       envOr(getenv, "DNSKU_LISTEN", "127.0.0.1:8090"),
-		DBPath:       envOr(getenv, "DNSKU_DB", "/var/lib/dnsku/dnsku.db"),
-		Root:         getenv("DNSKU_ROOT"),
-		HelperSocket: envOr(getenv, "DNSKU_HELPER_SOCKET", "/run/dnsku/helper.sock"),
+		Listen:       envOr(getenv, "YASURADNS_LISTEN", "127.0.0.1:8090"),
+		DBPath:       envOr(getenv, "YASURADNS_DB", "/var/lib/yasuradns/yasuradns.db"),
+		Root:         getenv("YASURADNS_ROOT"),
+		HelperSocket: envOr(getenv, "YASURADNS_HELPER_SOCKET", "/run/yasuradns/helper.sock"),
 		Version:      Version,
 	}
-	fs := flag.NewFlagSet("dnsku", flag.ContinueOnError)
+	fs := flag.NewFlagSet("yasuradns", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.StringVar(&cfg.Listen, "listen", cfg.Listen, "listen address")
 	fs.StringVar(&cfg.DBPath, "db", cfg.DBPath, "sqlite database path")

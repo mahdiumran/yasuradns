@@ -11,9 +11,9 @@ import (
 	"sync"
 	"time"
 
-	"dnsku/internal/auth"
-	"dnsku/internal/helper"
-	"dnsku/internal/httpx"
+	"yasuradns/internal/auth"
+	"yasuradns/internal/helper"
+	"yasuradns/internal/httpx"
 )
 
 const (

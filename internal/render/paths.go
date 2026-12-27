@@ -19,11 +19,11 @@ func (p Paths) join(abs string) string {
 }
 
 func (p Paths) UnboundConf() string        { return p.join("/etc/unbound/unbound.conf") }
-func (p Paths) LamanlabuhConf() string     { return p.join("/etc/unbound/dnsku-lamanlabuh.conf") }
+func (p Paths) LamanlabuhConf() string     { return p.join("/etc/unbound/yasuradns-lamanlabuh.conf") }
 func (p Paths) ModuleConfigConf() string   { return p.join("/etc/unbound/module-config.conf") }
 func (p Paths) CustomSnippetConf() string  { return p.join("/etc/unbound/panel-custom.conf") }
-func (p Paths) WhitelistConf() string      { return p.join("/etc/unbound/dnsku-whitelist.conf") }
-func (p Paths) LocalBlacklistConf() string { return p.join("/etc/unbound/dnsku-blacklist.conf") }
+func (p Paths) WhitelistConf() string      { return p.join("/etc/unbound/yasuradns-whitelist.conf") }
+func (p Paths) LocalBlacklistConf() string { return p.join("/etc/unbound/yasuradns-blacklist.conf") }
 func (p Paths) ForwarderConf() string      { return p.join("/etc/unbound/forwarder.conf") }
 func (p Paths) ResolverConf() string       { return p.join("/etc/unbound/parent.conf") }
 func (p Paths) ParentConf() string         { return p.ResolverConf() }
@@ -35,12 +35,12 @@ func (p Paths) SNMPConf() string           { return p.join("/etc/snmp/snmpd.conf
 func (p Paths) ClientSet4() string         { return p.join("/etc/client_set") }
 func (p Paths) ClientSet6() string         { return p.join("/etc/client6_set") }
 func (p Paths) TProxyConf() string         { return p.join("/etc/tproxy.conf") }
-func (p Paths) Fail2banLocal() string      { return p.join("/etc/fail2ban/jail.d/dnsku.local") }
-func (p Paths) NginxVhost() string         { return p.join("/etc/nginx/sites-available/dnsku") }
-func (p Paths) SSHPortDropin() string      { return p.join("/etc/ssh/sshd_config.d/dnsku-port.conf") }
+func (p Paths) Fail2banLocal() string      { return p.join("/etc/fail2ban/jail.d/yasuradns.local") }
+func (p Paths) NginxVhost() string         { return p.join("/etc/nginx/sites-available/yasuradns") }
+func (p Paths) SSHPortDropin() string      { return p.join("/etc/ssh/sshd_config.d/yasuradns-port.conf") }
 
 // QueryLog is the Unbound query log written when query_streaming_enabled=yes.
-func (p Paths) QueryLog() string { return p.join("/var/log/dnsku-queries.log") }
+func (p Paths) QueryLog() string { return p.join("/var/log/yasuradns-queries.log") }
 
 // StagingDir is writable by root only: root validates and loads files from it.
-func (p Paths) StagingDir() string { return p.join("/run/dnsku/staging") }
+func (p Paths) StagingDir() string { return p.join("/run/yasuradns/staging") }

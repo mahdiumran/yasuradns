@@ -10,11 +10,11 @@ import (
 	"strings"
 	"testing"
 
-	"dnsku/internal/apply"
-	"dnsku/internal/db"
-	"dnsku/internal/engine"
-	"dnsku/internal/render"
-	"dnsku/internal/route"
+	"yasuradns/internal/apply"
+	"yasuradns/internal/db"
+	"yasuradns/internal/engine"
+	"yasuradns/internal/render"
+	"yasuradns/internal/route"
 )
 
 type tproxyTestEnv struct {
@@ -322,8 +322,8 @@ func TestTProxyCleanupRemovesOnlyMangle(t *testing.T) {
 	}
 	for _, c := range env.SimulatedEnv.Commands {
 		for _, arg := range c {
-			if arg == "trustng_dns" {
-				t.Fatalf("cleanup touched trustng_dns: %v", c)
+			if arg == "yasuradns_dns" {
+				t.Fatalf("cleanup touched yasuradns_dns: %v", c)
 			}
 		}
 	}
@@ -451,7 +451,7 @@ func (e *tproxyRouteEnv) Run(ctx context.Context, name string, args ...string) (
 
 func routesServerWithDB(t *testing.T, env *tproxyRouteEnv) *server {
 	t.Helper()
-	d, err := db.OpenAndMigrate(context.Background(), filepath.Join(t.TempDir(), "dnsku.db"))
+	d, err := db.OpenAndMigrate(context.Background(), filepath.Join(t.TempDir(), "yasuradns.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -13,7 +13,7 @@ import { router } from "./router";
 import { AuthProvider } from "./lib/auth";
 
 try {
-  const stored = localStorage.getItem("dnsku.theme") ?? "system";
+  const stored = localStorage.getItem("yasuradns.theme") ?? "system";
   const dark = stored === "dark" || (stored === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.classList.toggle("dark", dark);
 } catch {

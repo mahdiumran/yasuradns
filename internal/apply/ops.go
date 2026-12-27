@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"dnsku/internal/configstate"
+	"yasuradns/internal/configstate"
 )
 
 // OpCaller invokes privileged helper operations in-process. The concrete
@@ -122,7 +122,7 @@ func (s *Service) applyNft(ctx context.Context, operatorIP string, confirmed boo
 	if s.opts.Ops != nil && !out.OK {
 		detail := strings.Join(out.Details, "; ")
 		if detail == "" {
-			detail = "nftables trustng_dns tidak terverifikasi"
+			detail = "nftables yasuradns_dns tidak terverifikasi"
 		}
 		return &Error{Code: "nft_verify_failed", Detail: detail}
 	}

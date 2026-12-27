@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"dnsku/internal/configstate"
+	"yasuradns/internal/configstate"
 )
 
 // RenderClients writes the nftables set members consumed by the ACL rules.

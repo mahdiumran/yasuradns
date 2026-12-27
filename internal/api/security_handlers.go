@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
-	"dnsku/internal/auth"
-	"dnsku/internal/fail2ban"
-	"dnsku/internal/helper"
-	"dnsku/internal/httpx"
+	"yasuradns/internal/auth"
+	"yasuradns/internal/fail2ban"
+	"yasuradns/internal/helper"
+	"yasuradns/internal/httpx"
 )
 
 func (s *Server) listLockouts(w http.ResponseWriter, r *http.Request, sess auth.Session) {
@@ -332,7 +332,7 @@ func portWarnings(r *http.Request, webPort int) map[string][]string {
 	return map[string][]string{
 		"web": web,
 		"ssh": {"Sesi SSH yang sedang berjalan di port lama dapat terputus. Pastikan firewall mengizinkan port baru sebelum menutup sesi ini.",
-			"Port lama tetap terbuka bila didefinisikan di /etc/ssh/sshd_config; hanya drop-in dnsku yang dihapus otomatis."},
+			"Port lama tetap terbuka bila didefinisikan di /etc/ssh/sshd_config; hanya drop-in yasuradns yang dihapus otomatis."},
 	}
 }
 

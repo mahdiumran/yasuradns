@@ -11,13 +11,13 @@ import (
 	"strings"
 	"syscall"
 
-	"dnsku/internal/render"
+	"yasuradns/internal/render"
 )
 
 // approvedSnippets lists sha256 sums of raw Unbound snippets an import (run as
 // root) produced. Unbound parses the snippet as root and it can hold any
 // directive, so a snippet that only the web process vouches for is refused.
-const approvedSnippets = "/etc/dnsku/panel-custom.sha256"
+const approvedSnippets = "/etc/yasuradns/panel-custom.sha256"
 
 func snippetSum(snippet string) string {
 	sum := sha256.Sum256([]byte(snippet))

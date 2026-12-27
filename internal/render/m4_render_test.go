@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"dnsku/internal/configstate"
+	"yasuradns/internal/configstate"
 )
 
 func readGolden(t *testing.T, name string) string {
@@ -289,7 +289,7 @@ func TestRenderM4CompatibilityPathsAndDeterminism(t *testing.T) {
 		"/r/etc/unbound/unbound.conf", "/r/etc/unbound/module-config.conf",
 		"/r/etc/unbound/forwarder.conf", "/r/etc/unbound/parent.conf",
 		"/r/etc/unbound/hosts.conf", "/r/etc/unbound/rpz.conf",
-		"/r/etc/unbound/rpz.safesearch", "/r/etc/unbound/dnsku-lamanlabuh.conf",
+		"/r/etc/unbound/rpz.safesearch", "/r/etc/unbound/yasuradns-lamanlabuh.conf",
 		"/r/etc/tproxy.conf", "/r/etc/snmp/snmpd.conf",
 	} {
 		if _, ok := a[path]; !ok {

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"dnsku/internal/configstate"
-	"dnsku/internal/render"
+	"yasuradns/internal/configstate"
+	"yasuradns/internal/render"
 )
 
 func applyState(ips ...string) configstate.State {

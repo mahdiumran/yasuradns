@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"dnsku/internal/configstate"
+	"yasuradns/internal/configstate"
 )
 
 // Every user value that reaches a configuration file must be refused or stay

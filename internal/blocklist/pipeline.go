@@ -3,7 +3,9 @@ package blocklist
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"dnsku/internal/cdb"
-	"dnsku/internal/protection"
+	"yasuradns/internal/cdb"
+	"yasuradns/internal/protection"
 )
 
 type (
@@ -86,7 +88,7 @@ func cleanupStaleTemps(dir string) {
 		return
 	}
 	for _, e := range entries {
-		if !e.IsDir() && strings.HasPrefix(e.Name(), ".dnsku-blocklist-") {
+		if !e.IsDir() && strings.HasPrefix(e.Name(), ".yasuradns-blocklist-") {
 			_ = os.Remove(filepath.Join(dir, e.Name()))
 		}
 	}
@@ -97,7 +99,7 @@ func writeStagingAtomic(path string, data []byte, mode os.FileMode) error {
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(dir, ".dnsku-blocklist-*")
+	tmp, err := os.CreateTemp(dir, ".yasuradns-blocklist-*")
 	if err != nil {
 		return err
 	}
@@ -139,7 +141,7 @@ func rejectedStrings(prefix string, rejected []RejectedLine) []string {
 
 func buildCDB(ctx context.Context, path string, domains []string) error {
 	dir := filepath.Dir(path)
-	tmp, err := os.CreateTemp(dir, ".dnsku-blocklist-*.tmp")
+	tmp, err := os.CreateTemp(dir, ".yasuradns-blocklist-*.tmp")
 	if err != nil {
 		return err
 	}
@@ -244,6 +246,9 @@ func Run(ctx context.Context, opts RunOptions, emit func(string)) (summary RunSu
 	summary.SourceCount = len(sources)
 	var upstream []string
 	rejected := []string{}
+	// No source was ever fetched (empty snapshot, or none and an empty CDB): the
+	// list holds manual entries only, so the size limits for sources do not apply.
+	localOnly := false
 
 	if opts.Fetch {
 		if len(sources) == 0 {
@@ -276,6 +281,10 @@ func Run(ctx context.Context, opts RunOptions, emit func(string)) (summary RunSu
 		}
 		emit("[cache] memuat snapshot sumber " + opts.SourceCachePath)
 		data, rerr := os.ReadFile(opts.SourceCachePath)
+		if errors.Is(rerr, fs.ErrNotExist) && previousDomainCount(opts.CDBTarget) == 0 {
+			rerr = nil
+		}
+		localOnly = rerr == nil && len(data) == 0
 		if rerr != nil {
 			return summary, runErr("source_cache_missing", "snapshot sumber tidak ditemukan: "+opts.SourceCachePath, rerr)
 		}
@@ -315,15 +324,19 @@ func Run(ctx context.Context, opts RunOptions, emit func(string)) (summary RunSu
 	emit(fmt.Sprintf("[merge] %d domain (%d upstream, %d lokal)", len(merged), len(upstream), localCount))
 
 	summary.PrevCount = previousDomainCount(opts.CDBTarget)
-	emit(fmt.Sprintf("[validate] minimum %d domain / %d byte, anti-shrink %d%% dari %d",
-		opts.MinDomains, opts.MinBytes, opts.AntiShrinkPct, summary.PrevCount))
-	if err := ValidateDomains(merged, ValidateOptions{
-		MinDomains:    opts.MinDomains,
-		MinBytes:      opts.MinBytes,
-		PrevCount:     summary.PrevCount,
-		AntiShrinkPct: opts.AntiShrinkPct,
-	}); err != nil {
-		return summary, err
+	if localOnly {
+		emit("[validate] belum ada daftar sumber: hanya blacklist manual")
+	} else {
+		emit(fmt.Sprintf("[validate] minimum %d domain / %d byte, anti-shrink %d%% dari %d",
+			opts.MinDomains, opts.MinBytes, opts.AntiShrinkPct, summary.PrevCount))
+		if err := ValidateDomains(merged, ValidateOptions{
+			MinDomains:    opts.MinDomains,
+			MinBytes:      opts.MinBytes,
+			PrevCount:     summary.PrevCount,
+			AntiShrinkPct: opts.AntiShrinkPct,
+		}); err != nil {
+			return summary, err
+		}
 	}
 	if err := checkCancelled(ctx); err != nil {
 		return summary, err
@@ -392,7 +405,7 @@ func Run(ctx context.Context, opts RunOptions, emit func(string)) (summary RunSu
 		return summary, runErr("trust_activate_failed", "gagal mengaktivasi trust.count", err)
 	}
 
-	if opts.Fetch && opts.SourceCachePath != "" {
+	if (opts.Fetch || localOnly) && opts.SourceCachePath != "" {
 		emit("[cache] menyimpan snapshot sumber " + opts.SourceCachePath)
 		if err := SaveSourceSnapshot(opts.SourceCachePath, upstream); err != nil {
 			return summary, runErr("cache_write_failed", "gagal menyimpan snapshot sumber", err)

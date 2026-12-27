@@ -104,7 +104,7 @@ func TestBuildScriptStaticSafety(t *testing.T) {
 		"scripts/unbound/verify-engine.sh",
 		"patch -p1",
 		"--install",
-		"/usr/local/lib/dnsku/unbound.prev",
+		"/usr/local/lib/yasuradns/unbound.prev",
 	} {
 		if !strings.Contains(script, needle) {
 			t.Errorf("build-unbound.sh must contain %q", needle)

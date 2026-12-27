@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"dnsku/internal/apply"
-	"dnsku/internal/configstate"
-	"dnsku/internal/db"
-	"dnsku/internal/render"
+	"yasuradns/internal/apply"
+	"yasuradns/internal/configstate"
+	"yasuradns/internal/db"
+	"yasuradns/internal/render"
 )
 
 type fixture struct {
@@ -22,13 +22,13 @@ type fixture struct {
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	root := t.TempDir()
-	sqlDB, err := db.OpenAndMigrate(context.Background(), filepath.Join(root, "var/lib/dnsku/dnsku.db"))
+	sqlDB, err := db.OpenAndMigrate(context.Background(), filepath.Join(root, "var/lib/yasuradns/yasuradns.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { sqlDB.Close() })
 	sim := &apply.SimulatedEnv{}
-	ap := apply.New(sim, apply.Options{StagingDir: filepath.Join(root, "var/lib/dnsku/staging"), AllowTakeover: true})
+	ap := apply.New(sim, apply.Options{StagingDir: filepath.Join(root, "var/lib/yasuradns/staging"), AllowTakeover: true})
 	f := &fixture{d: Deps{DB: sqlDB, Applier: ap, Paths: render.Paths{Root: root}}, sim: sim}
 
 	// Customised state: DNS config that reset must wipe, plus data it must keep.

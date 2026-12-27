@@ -19,7 +19,7 @@ export function Sidebar({
   const importStatus = useImportStatus(user?.role === "superuser");
   const [collapsed, setCollapsed] = useState(() => {
     try {
-      return localStorage.getItem("dnsku.sidebar") === "collapsed";
+      return localStorage.getItem("yasuradns.sidebar") === "collapsed";
     } catch {
       return false;
     }
@@ -27,7 +27,7 @@ export function Sidebar({
 
   useEffect(() => {
     try {
-      localStorage.setItem("dnsku.sidebar", collapsed ? "collapsed" : "expanded");
+      localStorage.setItem("yasuradns.sidebar", collapsed ? "collapsed" : "expanded");
     } catch {
       // ignore storage failures
     }

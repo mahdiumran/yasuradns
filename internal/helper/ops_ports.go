@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"dnsku/internal/portchange"
+	"yasuradns/internal/portchange"
 )
 
 const (
@@ -27,10 +27,10 @@ var portVerifyWait = 300 * time.Millisecond
 type PortStatusResult struct {
 	Available  bool   `json:"available"`
 	Reason     string `json:"reason,omitempty"`
-	Web        int    `json:"web"` // 0 = vhost dnsku not installed
+	Web        int    `json:"web"` // 0 = vhost yasuradns not installed
 	SSH        int    `json:"ssh"`
 	WebManaged bool   `json:"web_managed"`
-	SSHManaged bool   `json:"ssh_managed"` // port comes from dnsku's drop-in
+	SSHManaged bool   `json:"ssh_managed"` // port comes from yasuradns's drop-in
 	Listeners  []int  `json:"listeners"`
 }
 
@@ -45,7 +45,7 @@ type PortApplyResult struct {
 	OK        bool   `json:"ok"`
 	OldPort   int    `json:"old_port"`
 	NewPort   int    `json:"new_port"`
-	// OldStillOpen: the old port remains because it is not defined by dnsku's drop-in.
+	// OldStillOpen: the old port remains because it is not defined by yasuradns's drop-in.
 	OldStillOpen bool `json:"old_still_open"`
 }
 
@@ -85,7 +85,7 @@ func (s *server) portStatus(ctx context.Context) (PortStatusResult, error) {
 	return res, nil
 }
 
-// portApply changes the dnsku-owned nginx vhost or sshd drop-in: write, validate
+// portApply changes the yasuradns-owned nginx vhost or sshd drop-in: write, validate
 // (nginx -t / sshd -t), reload, then verify through `ss`. Any failure restores
 // the previous file and reloads again.
 func (s *server) portApply(ctx context.Context, in PortApplyInput) (PortApplyResult, error) {
@@ -108,7 +108,7 @@ func (s *server) portApply(ctx context.Context, in PortApplyInput) (PortApplyRes
 	switch in.Kind {
 	case portchange.KindWeb:
 		if !st.WebManaged {
-			res.Reason = "vhost nginx dnsku belum terpasang"
+			res.Reason = "vhost nginx yasuradns belum terpasang"
 			return res, nil
 		}
 		path, bin, unit, validate = s.deps.Paths.NginxVhost(), nginxBin, nginxUnit, []string{"-t"}

@@ -41,7 +41,7 @@ function PortForm({ kind, title, current, managed, phrase, warnings, disabled }:
       <CardHeader
         title={`Port ${title}`}
         description={kind === "web" ? "Panel HTTPS yang dilayani nginx." : "Akses SSH ke server."}
-        action={<Badge tone={kind === "ssh" && !managed ? "neutral" : "info"}>{kind === "ssh" && !managed ? "bawaan sshd_config" : "dikelola dnsku"}</Badge>}
+        action={<Badge tone={kind === "ssh" && !managed ? "neutral" : "info"}>{kind === "ssh" && !managed ? "bawaan sshd_config" : "dikelola yasuradns"}</Badge>}
       />
       <CardBody>
         <form onSubmit={(e) => void submit(e)} className="form-stack" aria-label={`Ubah port ${title}`}>

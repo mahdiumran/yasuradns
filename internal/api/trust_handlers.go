@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"dnsku/internal/audit"
-	"dnsku/internal/auth"
-	"dnsku/internal/cdb"
-	"dnsku/internal/httpx"
-	"dnsku/internal/protection"
+	"yasuradns/internal/audit"
+	"yasuradns/internal/auth"
+	"yasuradns/internal/cdb"
+	"yasuradns/internal/httpx"
+	"yasuradns/internal/protection"
 )
 
 const (

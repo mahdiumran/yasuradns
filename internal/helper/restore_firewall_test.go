@@ -8,8 +8,8 @@ import (
 	"slices"
 	"testing"
 
-	"dnsku/internal/apply"
-	"dnsku/internal/render"
+	"yasuradns/internal/apply"
+	"yasuradns/internal/render"
 )
 
 // kernelEnv remembers which tables have been loaded.
@@ -25,7 +25,7 @@ func (e *kernelEnv) Run(_ context.Context, name string, args ...string) (string,
 			return "Error: No such file or directory", errors.New("exit status 1")
 		}
 	case name == nftBin && args[0] == "-f":
-		table := "trustng_dns"
+		table := "yasuradns_dns"
 		if filepath.Base(args[1]) == "tproxy.conf" {
 			table = tproxyTable
 		}
@@ -44,8 +44,8 @@ func TestRestoreFirewall(t *testing.T) {
 		loaded []string
 		want   []string
 	}{
-		"after boot":          {render.Header, nil, []string{"trustng_dns", tproxyTable}},
-		"still loaded":        {render.Header, []string{"trustng_dns", tproxyTable}, []string{"trustng_dns", tproxyTable}},
+		"after boot":          {render.Header, nil, []string{"yasuradns_dns", tproxyTable}},
+		"still loaded":        {render.Header, []string{"yasuradns_dns", tproxyTable}, []string{"yasuradns_dns", tproxyTable}},
 		"legacy panel's file": {"", nil, nil},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"dnsku/internal/apply"
-	"dnsku/internal/auth"
-	"dnsku/internal/helper"
-	"dnsku/internal/metrics"
-	"dnsku/internal/render"
+	"yasuradns/internal/apply"
+	"yasuradns/internal/auth"
+	"yasuradns/internal/helper"
+	"yasuradns/internal/metrics"
+	"yasuradns/internal/render"
 )
 
 // statsEnv wraps SimulatedEnv with a switch that makes unbound-control fail.

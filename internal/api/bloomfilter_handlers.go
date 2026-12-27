@@ -8,12 +8,12 @@ import (
 	"strconv"
 	"strings"
 
-	"dnsku/internal/auth"
-	"dnsku/internal/configstate"
-	"dnsku/internal/helper"
-	"dnsku/internal/httpx"
-	"dnsku/internal/protection"
-	"dnsku/internal/render"
+	"yasuradns/internal/auth"
+	"yasuradns/internal/configstate"
+	"yasuradns/internal/helper"
+	"yasuradns/internal/httpx"
+	"yasuradns/internal/protection"
+	"yasuradns/internal/render"
 )
 
 type bloomZoneInput struct {
