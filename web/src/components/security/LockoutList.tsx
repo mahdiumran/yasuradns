@@ -31,7 +31,7 @@ export function LockoutList() {
           {lockouts.isPending ? <div role="status"><Spinner label="Memuat daftar lockout..." /></div> : null}
           {lockouts.isError ? <div className="alert alert-critical" role="alert"><div className="alert-content-row"><span>Daftar lockout tidak dapat dimuat.</span><Button size="sm" onClick={() => void lockouts.refetch()}>Coba lagi</Button></div></div> : null}
           {lockouts.isSuccess && list.length === 0 ? <div className="empty-state compact"><ShieldCheck size={22} aria-hidden="true" /><p>Tidak ada IP yang terkunci.</p></div> : null}
-          {lockouts.isSuccess && list.length > 0 ? <div className="users-table-scroll"><table className="data-table"><thead><tr><th scope="col">IP</th><th scope="col">Status</th><th scope="col">Gagal</th><th scope="col">Percobaan terakhir</th><th scope="col">Sisa waktu</th><th scope="col"><span className="sr-only">Tindakan</span></th></tr></thead><tbody>{list.map((r) => <tr key={r.ip}>
+          {lockouts.isSuccess && list.length > 0 ? <div className="users-table-scroll"><table className="users-table"><thead><tr><th scope="col">IP</th><th scope="col">Status</th><th scope="col">Gagal</th><th scope="col">Percobaan terakhir</th><th scope="col">Sisa waktu</th><th scope="col"><span className="sr-only">Tindakan</span></th></tr></thead><tbody>{list.map((r) => <tr key={r.ip}>
             <td data-label="IP"><code>{r.ip}</code></td>
             <td data-label="Status"><Badge tone={r.locked ? "critical" : "neutral"}>{r.locked ? "Terkunci" : "Kedaluwarsa"}</Badge></td>
             <td data-label="Gagal">{r.failures}</td>

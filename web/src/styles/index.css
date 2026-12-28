@@ -1337,8 +1337,10 @@ a.nav-item:hover {
 .protection-search .input { padding-left: 36px; }
 .inline-add-form { display: flex; align-items: center; gap: 8px; flex: 1 1 420px; }
 .inline-add-form > .input { min-width: 180px; }
+.inline-add-form > .btn { flex: none; white-space: nowrap; }
 .protection-value { display: inline-block; max-width: 520px; overflow-wrap: anywhere; font-size: 12.5px; }
 .protection-domain-cell { display: flex; flex-direction: column; gap: 3px; min-width: 180px; }
+.table td .input { min-width: 150px; } /* on phones the table scrolls instead of squeezing the fields */
 .table-state-cell { padding: 0 !important; }
 .table-state-cell .spinner-wrap { justify-content: center; }
 .conflict-badge-wrap { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 3px; }

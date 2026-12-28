@@ -37,7 +37,7 @@ function BannedList() {
   if (!st.active) return <div className="alert alert-warning" role="status">Jail sshd tidak aktif. Aktifkan lewat pengaturan jail SSH.</div>;
   if (st.banned.length === 0) return <div className="empty-state compact"><ShieldCheck size={22} aria-hidden="true" /><p>Tidak ada IP yang diblokir.</p></div>;
   return (
-    <div className="users-table-scroll"><table className="data-table"><thead><tr><th scope="col">IP</th><th scope="col"><span className="sr-only">Tindakan</span></th></tr></thead><tbody>
+    <div className="users-table-scroll"><table className="users-table"><thead><tr><th scope="col">IP</th><th scope="col"><span className="sr-only">Tindakan</span></th></tr></thead><tbody>
       {st.banned.map((ip) => <tr key={ip}>
         <td data-label="IP"><code>{ip}</code></td>
         <td data-label="Tindakan"><div className="users-actions"><Button size="sm" aria-label={`Unban ${ip}`} onClick={() => void run(() => unban.mutateAsync(ip), `${ip} di-unban`)}><Unlock size={15} aria-hidden="true" /> Unban</Button></div></td>
@@ -67,7 +67,7 @@ function WhitelistSection() {
       {list.isPending ? <div role="status"><Spinner label="Memuat whitelist..." /></div> : null}
       {list.isError ? <div className="alert alert-critical" role="alert">Whitelist tidak dapat dimuat.</div> : null}
       {list.isSuccess && rows.length === 0 ? <div className="empty-state compact"><p>Whitelist kosong.</p></div> : null}
-      {rows.length > 0 ? <div className="users-table-scroll"><table className="data-table"><thead><tr><th scope="col">IP / CIDR</th><th scope="col">Catatan</th><th scope="col"><span className="sr-only">Tindakan</span></th></tr></thead><tbody>
+      {rows.length > 0 ? <div className="users-table-scroll"><table className="users-table"><thead><tr><th scope="col">IP / CIDR</th><th scope="col">Catatan</th><th scope="col"><span className="sr-only">Tindakan</span></th></tr></thead><tbody>
         {rows.map((r) => <tr key={r.id}>
           <td data-label="IP / CIDR"><code>{r.cidr}</code></td>
           <td data-label="Catatan">{r.note || "-"}</td>

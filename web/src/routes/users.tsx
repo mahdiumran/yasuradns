@@ -93,7 +93,7 @@ export function UsersPage() {
 
   const list = users.data ?? [];
   return (
-    <section className="page-section users-page" aria-labelledby="users-title">
+    <section className="page-stack users-page" aria-labelledby="users-title">
       <header className="page-header">
         <div>
           <h1 id="users-title">Pengguna</h1>
@@ -105,7 +105,7 @@ export function UsersPage() {
       {users.isPending ? <div className="users-state" role="status"><Spinner label="Memuat daftar pengguna..." /></div> : null}
       {users.isError ? <Card><CardBody><div className="users-state" role="alert"><p>Daftar pengguna tidak dapat dimuat.</p><Button onClick={() => void users.refetch()}>Coba lagi</Button></div></CardBody></Card> : null}
       {users.isSuccess && list.length === 0 ? <Card><CardBody><div className="users-empty"><UserRoundX size={24} aria-hidden="true" /><h2>Belum ada pengguna lain</h2><p>Buat akun terpisah untuk memberi akses sesuai tanggung jawab.</p><Button variant="primary" onClick={beginCreate}>Buat pengguna</Button></div></CardBody></Card> : null}
-      {users.isSuccess && list.length > 0 ? <Card className="users-table-card"><CardBody><div className="users-table-scroll"><table className="data-table users-table"><thead><tr><th scope="col">Akun</th><th scope="col">Peran</th><th scope="col">2FA</th><th scope="col">Status</th><th scope="col">Sesi</th><th scope="col"><span className="sr-only">Tindakan</span></th></tr></thead><tbody>{list.map((u) => <tr key={u.id}>
+      {users.isSuccess && list.length > 0 ? <Card className="users-table-card"><CardBody><div className="users-table-scroll"><table className="users-table"><thead><tr><th scope="col">Akun</th><th scope="col">Peran</th><th scope="col">2FA</th><th scope="col">Status</th><th scope="col">Sesi</th><th scope="col"><span className="sr-only">Tindakan</span></th></tr></thead><tbody>{list.map((u) => <tr key={u.id}>
         <td data-label="Akun"><strong>{u.username}</strong>{u.id === actor.id && <span className="users-self">Anda</span>}</td>
         <td data-label="Peran">{roles.find((r) => r.value === u.role)?.label ?? u.role}</td>
         <td data-label="2FA"><Badge tone={u.totp_enabled ? "success" : "neutral"}>{u.totp_enabled ? "Aktif" : "Tidak aktif"}</Badge></td>

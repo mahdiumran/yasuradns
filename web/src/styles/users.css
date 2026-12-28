@@ -9,7 +9,7 @@
 .users-table tbody tr:last-child td { border-bottom: 0; }
 .users-table td:first-child strong { overflow-wrap: anywhere; }
 .users-self { display: inline-block; margin-left: .5rem; color: var(--text-muted); font-size: .78rem; }
-.users-actions { display: flex; justify-content: flex-end; gap: .15rem; }
+.users-actions { display: flex; justify-content: flex-end; gap: .4rem; }
 .users-actions .btn { min-width: 44px; min-height: 44px; }
 .users-state, .users-empty { display: grid; justify-items: center; gap: .75rem; padding: 2.5rem 1rem; text-align: center; }
 .users-empty h2, .users-empty p { margin: 0; }
