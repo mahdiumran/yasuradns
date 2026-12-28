@@ -10,6 +10,8 @@
 #               commands (useradd, systemctl, nginx, chown, apt) are only printed,
 #               and the engine must already exist in ROOT/usr/local.
 set -euo pipefail
+# "su" without "-" keeps a user's PATH, which lacks usermod, nginx and nft.
+export PATH="${PATH}:/usr/local/sbin:/usr/sbin:/sbin"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BIN_SRC="${SCRIPT_DIR}/bin/yasuradns"

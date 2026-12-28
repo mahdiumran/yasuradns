@@ -149,6 +149,20 @@ func TestInstallEnablesVhostOnFreshHost(t *testing.T) {
 	}
 }
 
+// Root through a plain "su" has no sbin directories in PATH.
+func TestInstallerFindsSbinCommands(t *testing.T) {
+	line := ""
+	for _, l := range strings.Split(repoFile(t, "install.sh"), "\n") {
+		if strings.HasPrefix(l, "export PATH=") {
+			line = l
+		}
+	}
+	cmd := exec.Command("/bin/bash", "-c", line+"\ncommand -v usermod useradd")
+	cmd.Env = []string{"PATH=/usr/local/bin:/usr/bin:/bin"}
+	out, _ := cmd.CombinedOutput()
+	mustContain(t, "PATH lookup", string(out), "/usermod", "/useradd")
+}
+
 // A clone has no bin/yasuradns: the installer must build it with a checksummed Go
 // that is the version go.mod asks for.
 func TestInstallerBuildsFromClone(t *testing.T) {
