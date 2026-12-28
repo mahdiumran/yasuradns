@@ -41,6 +41,20 @@ describe("Fail2banPanel", () => {
     expect(save).toHaveBeenCalledWith({ enabled: true, bantime: "1h", findtime: "10m", maxretry: 9 });
   });
 
+  it("pages banned IPs by five and steps back when the list shrinks", () => {
+    const show = (n: number) => vi.mocked(q.useFail2banBanned).mockReturnValue(ok({ available: true, active: true, banned: Array.from({ length: n }, (_, i) => `192.0.2.${i + 1}`), bantime: 3600, findtime: 600, maxretry: 5 }));
+    show(6);
+    const { rerender } = render(<Fail2banPanel />);
+    expect(screen.getAllByRole("button", { name: /^Unban/ })).toHaveLength(5);
+    fireEvent.click(screen.getByRole("button", { name: "Berikutnya" }));
+    expect(screen.getAllByRole("button", { name: /^Unban/ })).toHaveLength(1);
+    expect(screen.getByText("6–6 dari 6 IP")).toBeInTheDocument();
+    show(5);
+    rerender(<Fail2banPanel />);
+    expect(screen.getAllByRole("button", { name: /^Unban/ })).toHaveLength(5);
+    expect(screen.queryByRole("button", { name: "Berikutnya" })).toBeNull();
+  });
+
   it("shows explicit not-installed state and disables settings", () => {
     vi.mocked(q.useFail2banBanned).mockReturnValue(ok({ available: false, reason: "fail2ban tidak terpasang", active: false, banned: [], bantime: 0, findtime: 0, maxretry: 0 }));
     vi.mocked(q.useFail2banSettings).mockReturnValue(ok({ ...settings, available: false, active: false }));

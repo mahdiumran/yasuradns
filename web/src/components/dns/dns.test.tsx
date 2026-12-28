@@ -1,3 +1,4 @@
+import { ZoneTable } from "./ZoneTable";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -168,6 +169,18 @@ describe("Inspector", () => {
     await waitFor(() => expect(fetchMock.mock.calls.some((call) => call[0] === "/api/inspector/favorites" && call[1]?.method === "POST")).toBe(true));
     const favoriteCall = fetchMock.mock.calls.find((call) => call[0] === "/api/inspector/favorites" && call[1]?.method === "POST");
     expect(JSON.parse(favoriteCall?.[1]?.body as string)).toEqual({ domain: "ads.example.id", rrtype: "ANY" });
+  });
+});
+
+describe("ZoneTable", () => {
+  it("shows five zones per page and removes the clicked one", () => {
+    const remove = vi.fn();
+    render(<ZoneTable label="Zona runtime otomatis" detailHeader="Jenis" disabled={false} zones={[1, 2, 3, 4, 5, 6].map((n) => ({ key: String(n), name: `z${n}.example`, detail: "otomatis", removeLabel: `Hapus runtime z${n}.example`, onRemove: () => remove(n) }))} />);
+    expect(screen.getAllByRole("button", { name: /^Hapus runtime/ })).toHaveLength(5);
+    fireEvent.click(screen.getByRole("button", { name: "Berikutnya" }));
+    expect(screen.getByText("6–6 dari 6 zona")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Hapus runtime z6.example" }));
+    expect(remove).toHaveBeenCalledWith(6);
   });
 });
 

@@ -1354,6 +1354,9 @@ a.nav-item:hover {
 .bulk-duplicates > span { color: var(--text-muted); font-family: var(--font-mono); font-size: 11px; }
 .inline-edit-panel { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; padding: 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); }
 .inline-edit-panel > div { display: flex; flex-direction: column; }
+.inline-edit-panel > .inline-add-form { flex: none; } /* the 420px basis is a width; in this column it became a height */
+.pagination { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; margin-top: 14px; }
+.pagination .hint { margin: 0; }
 .source-form { display: flex; flex-direction: column; gap: 14px; }
 .source-url-field { max-width: 760px; }
 .source-form-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }

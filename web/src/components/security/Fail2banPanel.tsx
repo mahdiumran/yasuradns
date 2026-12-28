@@ -6,6 +6,7 @@ import { Button } from "../ui/button";
 import { Card, CardBody, CardHeader } from "../ui/card";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
+import { Pagination, usePagination } from "../ui/pagination";
 import { Spinner } from "../ui/spinner";
 import { Switch } from "../ui/switch";
 import {
@@ -30,6 +31,7 @@ const run = async (fn: () => Promise<unknown>, ok: string) => {
 function BannedList() {
   const banned = useFail2banBanned();
   const unban = useFail2banUnban();
+  const paged = usePagination(banned.data?.banned ?? []);
   if (banned.isPending) return <div role="status"><Spinner label="Memuat status fail2ban..." /></div>;
   if (banned.isError) return <div className="alert alert-critical" role="alert"><div className="alert-content-row"><span>Status fail2ban tidak dapat dimuat.</span><Button size="sm" onClick={() => void banned.refetch()}>Coba lagi</Button></div></div>;
   const st = banned.data;
@@ -37,12 +39,14 @@ function BannedList() {
   if (!st.active) return <div className="alert alert-warning" role="status">Jail sshd tidak aktif. Aktifkan lewat pengaturan jail SSH.</div>;
   if (st.banned.length === 0) return <div className="empty-state compact"><ShieldCheck size={22} aria-hidden="true" /><p>Tidak ada IP yang diblokir.</p></div>;
   return (
-    <div className="users-table-scroll"><table className="users-table"><thead><tr><th scope="col">IP</th><th scope="col"><span className="sr-only">Tindakan</span></th></tr></thead><tbody>
-      {st.banned.map((ip) => <tr key={ip}>
+    <><div className="users-table-scroll"><table className="users-table"><thead><tr><th scope="col">IP</th><th scope="col">Status</th><th scope="col"><span className="sr-only">Tindakan</span></th></tr></thead><tbody>
+      {paged.rows.map((ip) => <tr key={ip}>
         <td data-label="IP"><code>{ip}</code></td>
+        <td data-label="Status"><Badge tone="critical">Diblokir</Badge></td>
         <td data-label="Tindakan"><div className="users-actions"><Button size="sm" aria-label={`Unban ${ip}`} onClick={() => void run(() => unban.mutateAsync(ip), `${ip} di-unban`)}><Unlock size={15} aria-hidden="true" /> Unban</Button></div></td>
       </tr>)}
     </tbody></table></div>
+    <Pagination label="IP diblokir" {...paged} /></>
   );
 }
 
@@ -130,16 +134,14 @@ export function Fail2banPanel() {
         <h2 id="f2b-title">Fail2ban → SSH</h2>
         <p>Blokir otomatis IP yang menyerang SSH, dan kecualikan jaringan tepercaya.</p>
       </div>
-      <div className="sec-grid">
-        <Card>
-          <CardHeader title="IP diblokir" description="IP yang sedang diblokir jail sshd." />
-          <CardBody><BannedList /></CardBody>
-        </Card>
-        <Card>
-          <CardHeader title="Pengaturan jail SSH" description="Disimpan hanya bila fail2ban berhasil memuat ulang." />
-          <CardBody><SettingsForm /></CardBody>
-        </Card>
-      </div>
+      <Card>
+        <CardHeader title="IP diblokir" description="IP yang sedang diblokir jail sshd." />
+        <CardBody><BannedList /></CardBody>
+      </Card>
+      <Card>
+        <CardHeader title="Pengaturan jail SSH" description="Disimpan hanya bila fail2ban berhasil memuat ulang." />
+        <CardBody><SettingsForm /></CardBody>
+      </Card>
       <Card>
         <CardHeader title="Whitelist" description="IP atau CIDR yang diabaikan fail2ban (ignoreip). Loopback selalu disertakan." />
         <CardBody><WhitelistSection /></CardBody>
