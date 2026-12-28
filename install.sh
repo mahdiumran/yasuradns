@@ -294,8 +294,9 @@ if [ "${need_cert}" -eq 1 ]; then
   done < <(ip -o addr show scope global 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | sort -u)
   san="${san},IP:127.0.0.1"
   log "generating self-signed SAN certificate for ${san}"
+  # A CN holds at most 64 characters, cloud host names can be longer; clients check the SAN.
   openssl req -x509 -new -key "${KEY_PATH}" -out "${CERT_PATH}" -days 825 \
-    -subj "/CN=${primary_host}" -addext "subjectAltName=${san}" >/dev/null 2>&1
+    -subj "/CN=${primary_host:0:64}" -addext "subjectAltName=${san}" >/dev/null
   chmod 0644 "${CERT_PATH}"
 fi
 CERT_FP="$(openssl x509 -in "${CERT_PATH}" -noout -fingerprint -sha256 | cut -d= -f2)"

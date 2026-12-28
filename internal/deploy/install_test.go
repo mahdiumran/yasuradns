@@ -51,6 +51,8 @@ func stagedInstall(t *testing.T, checkconfExit string) (root string, run func() 
 		writeFile(t, filepath.Join(stubs, c), "#!/bin/sh\necho "+c+" \"$@\" >> '"+marker+"'\nexit 97\n", 0o755)
 	}
 	writeFile(t, filepath.Join(stubs, "ip"), "#!/bin/sh\necho '2: eth0 inet 192.0.2.10/24'\necho '2: eth0 inet6 2001:db8:1:2:3:4:5:6/64'\n", 0o755)
+	// Longer than the 64 characters a certificate CN allows, as on cloud machines.
+	writeFile(t, filepath.Join(stubs, "hostname"), "#!/bin/sh\n[ \"$1\" = -s ] && echo vps || echo vps."+strings.Repeat("a", 50)+".internal.example.net\n", 0o755)
 	sbin := filepath.Join(root, "usr/local/sbin")
 	writeFile(t, filepath.Join(sbin, "unbound"), "#!/bin/sh\necho 'Version 1.26.1'\n", 0o755)
 	writeFile(t, filepath.Join(sbin, "unbound-checkconf"), "#!/bin/sh\nexit "+checkconfExit+"\n", 0o755)
