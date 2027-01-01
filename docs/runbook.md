@@ -713,6 +713,16 @@ terpasang.
 jika tidak ada atau tidak didukung, skrip memanggil
 `build-unbound.sh --install` dan berhenti jika verifikasi tetap gagal.
 
+Engine juga dibangun ulang bila pin atau patch berubah sejak build terakhir
+(checksum di `/usr/local/lib/yasuradns/engine.sha256`). DNS tetap melayani selama
+build, lalu Unbound dimulai ulang sekali (jeda sekitar 2 detik). Bila build gagal,
+engine lama tetap dipakai. Kembali ke engine sebelumnya:
+
+```sh
+sudo install -m 0755 /usr/local/lib/yasuradns/unbound.prev/unbound* /usr/local/sbin/
+sudo systemctl restart unbound
+```
+
 ### Drop-in supervisi
 
 `systemd/unbound-yasuradns.conf` dipasang sebagai

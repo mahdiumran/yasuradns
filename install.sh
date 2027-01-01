@@ -221,8 +221,30 @@ verify_engine() {
 }
 [ -z "${ROOT}" ] || install -d "${ROOT}/tmp"
 [ -f "${SCRIPT_DIR}/scripts/unbound/verify-engine.sh" ] || die "scripts/unbound/verify-engine.sh tidak ditemukan"
+engine_changed() {
+  local sum
+  sum="$(cat "${SCRIPT_DIR}/engine/unbound-version.env" "${SCRIPT_DIR}"/patches/{filterdb,bloomfilter}.patch | sha256sum | cut -d' ' -f1)"
+  [ "$(cat /usr/local/lib/yasuradns/engine.sha256 2>/dev/null)" != "${sum}" ]
+}
 if verify_out="$(verify_engine 2>&1)"; then
   log "patched Unbound engine verified (filter-database + bloomfilter)"
+  if [ -z "${ROOT}" ] && engine_changed; then
+    # The running engine still works: build at low priority and keep it if that fails.
+    log "engine patches changed; rebuilding Unbound (DNS keeps running)"
+    if (apt_install build-essential libevent-dev libssl-dev libexpat1-dev bison flex patch tar) &&
+      nice -n 19 bash "${SCRIPT_DIR}/build-unbound.sh" --work /var/cache/yasuradns/unbound-build --install; then
+      if [ ! -f /etc/unbound/unbound.conf ] || /usr/local/sbin/unbound-checkconf /etc/unbound/unbound.conf >/dev/null; then
+        log "restarting Unbound with the new engine"
+        systemctl try-restart unbound.service 2>/dev/null || log "WARNING: Unbound did not restart; see journalctl -u unbound"
+      else
+        log "WARNING: the new engine rejects /etc/unbound/unbound.conf; putting the previous engine back"
+        install -m 0755 /usr/local/lib/yasuradns/unbound.prev/unbound* /usr/local/sbin/
+        : > /usr/local/lib/yasuradns/engine.sha256
+      fi
+    else
+      log "WARNING: Unbound rebuild failed; the current engine stays in use, run install.sh again later"
+    fi
+  fi
 else
   log "engine check: ${verify_out}"
   [ -z "${ROOT}" ] || die "Unbound in ${ROOT}/usr/local lacks the required filter-database/bloomfilter support (--dir never builds)"

@@ -80,7 +80,7 @@
  #include "services/rpz.h"
  #include "util/data/msgparse.h"
  #include "util/data/msgencode.h"
-@@ -1854,6 +1855,56 @@
+@@ -1854,6 +1855,65 @@
  		regional_free_all(worker->scratchpad);
  		goto send_reply;
  	}
@@ -118,11 +118,20 @@
 +			(uint8_t*)"\011blacklist\000", 11, 2, LDNS_RR_CLASS_IN);
 +		if(blz) {
 +			struct local_data* bld = NULL;
-+			local_data_answer(blz, &worker->env, &qinfo, &edns,
++			if(!local_data_answer(blz, &worker->env, &qinfo, &edns,
 +				repinfo, c->buffer, worker->scratchpad,
 +				dname_count_labels(qinfo.qname),
 +				&bld, local_zone_redirect, -1, NULL, 0,
-+				NULL, 0);
++				NULL, 0)) {
++				/* no data of this type (HTTPS, MX, ..): NODATA,
++				 * else the query buffer goes out unanswered */
++				local_error_encode_pub(&qinfo, &worker->env,
++					&edns, repinfo, c->buffer,
++					worker->scratchpad,
++					LDNS_RCODE_NOERROR,
++					(LDNS_RCODE_NOERROR|BIT_AA),
++					LDNS_EDE_BLOCKED, NULL);
++			}
 +		} else {
 +			local_error_encode_pub(&qinfo, &worker->env, &edns,
 +				repinfo, c->buffer, worker->scratchpad,
@@ -137,7 +146,7 @@
  	if(local_zones_answer(worker->daemon->local_zones, &worker->env, &qinfo,
  		&edns, c->buffer, worker->scratchpad, repinfo, acladdr->taglist,
  		acladdr->taglen, acladdr->tag_actions,
-@@ -2175,9 +2226,18 @@
+@@ -2175,9 +2235,18 @@
  static void
  worker_restart_timer(struct worker* worker)
  {
@@ -158,7 +167,7 @@
  			struct timeval dest, now;
  			int interval = worker->env.cfg->stat_interval;
  			int offset = worker->daemon->stat_time_offset;
-@@ -2204,7 +2264,7 @@
+@@ -2204,7 +2273,7 @@
  			timeval_subtract(&tv, &dest, &now);
  		} else {
  #ifndef S_SPLINT_S
@@ -167,7 +176,7 @@
  			tv.tv_usec = 0;
  #endif
  		}
-@@ -2214,7 +2274,14 @@
+@@ -2214,7 +2283,14 @@
  
  void worker_stat_timer_cb(void* arg)
  {
@@ -183,7 +192,7 @@
  	server_stats_log(&worker->stats, worker, worker->thread_num);
  	mesh_stats(worker->env.mesh, "mesh has");
  	worker_mem_report(worker, NULL);
-@@ -2482,8 +2549,9 @@
+@@ -2482,8 +2558,9 @@
  	}
  #endif /* USE_DNSTAP */
  	worker_mem_report(worker, NULL);

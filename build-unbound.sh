@@ -145,6 +145,8 @@ if [ "${DO_INSTALL}" -eq 1 ]; then
   done
   log "memverifikasi engine terpasang di ${INSTALL_DIR}"
   bash "${SCRIPT_DIR}/scripts/unbound/verify-engine.sh" /usr/local
+  # install.sh rebuilds when this no longer matches the pin and patches.
+  cat "${ENV_FILE}" "${FILTERDB_PATCH_PATH}" "${BLOOMFILTER_PATCH_PATH}" | sha256sum | cut -d' ' -f1 > /usr/local/lib/yasuradns/engine.sha256
   log "engine terpasang; salinan sebelumnya di ${PREV_DIR}"
 fi
 

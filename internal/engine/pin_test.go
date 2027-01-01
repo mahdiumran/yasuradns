@@ -93,6 +93,15 @@ func TestBloomfilterPatchContainsDirectives(t *testing.T) {
 	}
 }
 
+// Without this a blocked name asked for a type with no data (HTTPS, MX) got the
+// bare query header back, which clients ignore until they time out.
+func TestFilterPatchAnswersMissingTypes(t *testing.T) {
+	patch := readRepo(t, "patches/filterdb.patch")
+	if !strings.Contains(patch, "if(!local_data_answer(blz") || !strings.Contains(patch, "(LDNS_RCODE_NOERROR|BIT_AA)") {
+		t.Error("filterdb.patch must answer NODATA when the blacklist zone has no data of the asked type")
+	}
+}
+
 func TestBuildScriptStaticSafety(t *testing.T) {
 	script := readRepo(t, "build-unbound.sh")
 	for _, needle := range []string{
