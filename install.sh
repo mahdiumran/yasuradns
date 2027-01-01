@@ -191,7 +191,7 @@ owned_install root "${HELPER_GROUP}" -m 0640 "${TOKEN_PERSIST}" "${TOKEN_RUNTIME
 install -d -m 0755 "${ROOT}/usr/local/sbin" "${ROOT}/usr/local/lib/yasuradns"
 install -m 0755 "${BIN_SRC}" "${ROOT}/usr/local/sbin/yasuradns"
 
-# --- SmartDNS (optional, Opsi -> SmartDNS): static upstream binary, pinned ----
+# --- SmartDNS (optional, menu SmartDNS): static upstream binary, pinned ----
 # Off until the panel enables it, so a failed download does not stop the install.
 SMARTDNS_RELEASE=Release48.5
 install_smartdns() {

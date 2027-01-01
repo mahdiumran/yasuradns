@@ -43,6 +43,10 @@ func TestSmartDNSDomainsMode(t *testing.T) {
 	}
 	want := Header + `bind 127.0.0.1:6053
 bind-tcp 127.0.0.1:6053
+cache-file /var/cache/yasuradns-smartdns/smartdns.cache
+log-level warn
+log-file /dev/null
+log-console yes
 server 1.1.1.1:53
 server 8.8.8.8:53
 server tls://9.9.9.9
@@ -57,10 +61,6 @@ cache-persist no
 cache-size 32768
 max-reply-ip-num 2
 edns-client-subnet 203.0.113.0/24
-cache-file /var/cache/yasuradns-smartdns/smartdns.cache
-log-level warn
-log-file /dev/null
-log-console yes
 `
 	if got := string(files[Paths{}.SmartDNSConf()]); got != want {
 		t.Errorf("smartdns.conf:\n%s", got)
@@ -157,23 +157,101 @@ func TestSmartDNSPastedServerLines(t *testing.T) {
 	}
 }
 
-func TestSmartDNSExtraRules(t *testing.T) {
-	files, err := Render(smartState("smartdns_servers", "1.1.1.1 tls://9.9.9.9#dns.quad9.net", "smartdns_cache_size", "-1", "smartdns_block_https", "yes",
-		"smartdns_extra", "# CDN\r\n  ip-alias 198.51.100.0/24  203.0.113.5\n\ndomain-set -name a -file /etc/smartdns/a.txt\ncname /-.example.com/example.net\n"), Paths{})
+func rawState(config string) configstate.State {
+	return smartState("smartdns_editor", "raw", "smartdns_config", config, "smartdns_servers", "unused")
+}
+
+func TestSmartDNSRawConfig(t *testing.T) {
+	files, err := Render(rawState("# secret comment\r\nbind [::]:53\nbind-cert-key-pass hunter2\nlog-level info\naudit-enable yes\nsmartdns-ui.password x\n"+
+		"server 1.1.1.1\nserver-tls  9.9.9.9 -host-name dns.quad9.net -group a\nserver-h3 h3://1.1.1.1/dns-query\n"+
+		"domain-rules /example.com/ -force-aaaa-soa -no-ip-alias\ndomain-set -name a -file /etc/smartdns/a.txt\nconf-file /etc/smartdns/cdn.conf\ncache-persist yes\n"), Paths{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	conf := string(files[Paths{}.SmartDNSConf()])
-	for _, x := range []string{"server tls://9.9.9.9 -host-name dns.quad9.net\n", "cache-size -1\n", "force-qtype-SOA 65\n",
-		"log-console yes\nip-alias 198.51.100.0/24 203.0.113.5\ndomain-set -name a -file /etc/smartdns/a.txt\ncname /-.example.com/example.net\n"} {
-		if !strings.Contains(conf, x) {
-			t.Errorf("lacks %q:\n%s", x, conf)
+	want := Header + `bind 127.0.0.1:6053
+bind-tcp 127.0.0.1:6053
+cache-file /var/cache/yasuradns-smartdns/smartdns.cache
+log-level warn
+log-file /dev/null
+log-console yes
+server 1.1.1.1
+server-tls 9.9.9.9 -host-name dns.quad9.net -group a
+server-h3 h3://1.1.1.1/dns-query
+domain-rules /example.com/ -force-aaaa-soa -no-ip-alias
+domain-set -name a -file /etc/smartdns/a.txt
+conf-file /etc/smartdns/cdn.conf
+cache-persist yes
+`
+	if got := string(files[Paths{}.SmartDNSConf()]); got != want {
+		t.Errorf("config:\n%s", got)
+	}
+	for _, bad := range []string{"", "cache-size 1", "no-such-option 1", "server 127.0.0.1", "server-tls [::1]:853", "server",
+		"conf-file /tmp/x", "conf-file", "domain-set -name a -file /etc/shadow", "domain-set -name a -file /etc/smartdns/../shadow",
+		"ip-set -name a -file", "ip-set -file=/etc/shadow /etc/smartdns/a", "cname /a.com/b.com \\", "cname /a.com/b\x01.com"} {
+		if bad != "" && bad != "cache-size 1" {
+			bad = "server 1.1.1.1\n" + bad
+		}
+		if _, err := Render(rawState(bad), Paths{}); err == nil {
+			t.Errorf("%q accepted", bad)
 		}
 	}
-	for _, bad := range []string{"plugin /tmp/x.so", "conf-file /etc/smartdns/x", "bind :53", "log-file /x", "server 1.1.1.1", "user root",
-		"domain-set -name a -file /etc/shadow", "domain-set -name a -file /etc/smartdns/../shadow", "ip-set -name a -file", "cname /a.com/b.com \\"} {
-		if _, err := Render(smartState("smartdns_extra", bad), Paths{}); err == nil {
-			t.Errorf("%q accepted", bad)
+}
+
+// The form must produce what the editor accepts: switching copies one to the other.
+func TestSmartDNSFormIsValidRawConfig(t *testing.T) {
+	s := smartState("smartdns_servers", "1.1.1.1 tls://9.9.9.9#dns.quad9.net https://dns.google quic://94.140.14.14", "smartdns_cache_size", "-1",
+		"smartdns_block_https", "yes", "smartdns_ttl_min", "60", "smartdns_ttl_max", "600", "smartdns_ttl_reply_max", "60", "smartdns_expired_ttl", "1",
+		"smartdns_expired_reply_ttl", "30", "smartdns_max_ips", "5", "smartdns_ecs", "203.0.113.0/24", "smartdns_cache_persist", "yes",
+		"smartdns_alias_from", "198.51.100.0/24", "smartdns_alias_to", "203.0.113.5")
+	form, err := SmartDNSFormConfig(s.Settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if raw, err := smartDNSRawConfig(form); err != nil || raw != form {
+		t.Fatalf("%v\n%s\n%s", err, form, raw)
+	}
+	got, err := SmartDNSConfigServers(form + "server-h3 h3://1.1.1.1/dns-query\n")
+	if want := "1.1.1.1:53 tls://9.9.9.9#dns.quad9.net https://dns.google/dns-query quic://94.140.14.14 h3://1.1.1.1/dns-query"; err != nil || strings.Join(got, " ") != want {
+		t.Fatalf("%v %v", got, err)
+	}
+}
+
+func TestSmartDNSDirectiveExamplesAreAccepted(t *testing.T) {
+	for _, d := range SmartDNSDirectives {
+		if !strings.HasPrefix(d.Syntax, d.Name) || smartDNSIgnored(d.Name) {
+			t.Errorf("bad entry %+v", d)
+		}
+		if _, err := smartDNSRawConfig("server 1.1.1.1\n" + d.Syntax); err != nil {
+			t.Errorf("%s: %v", d.Syntax, err)
+		}
+	}
+}
+
+func TestSmartDNSAlias(t *testing.T) {
+	kv := []string{"smartdns_alias_from", "198.51.100.7/24\n2001:db8:1::/48", "smartdns_alias_to", "203.0.113.5 2001:db8::5\n203.0.113.6",
+		"smartdns_no_alias", "Example.com\nexample.net", "smartdns_config", "server 1.1.1.1"}
+	render := func(kv ...string) string {
+		files, err := Render(smartState(kv...), Paths{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(files[Paths{}.SmartDNSConf()])
+	}
+	skip := "domain-rules /example.com/ -no-ip-alias\ndomain-rules /example.net/ -no-ip-alias\n"
+	if got := render(kv...); !strings.HasSuffix(got, "ip-alias 198.51.100.0/24 203.0.113.5,203.0.113.6\nip-alias 2001:db8:1::/48 2001:db8::5\n"+skip) {
+		t.Errorf("form:\n%s", got)
+	}
+	if got := render(append(kv, "smartdns_editor", "raw")...); !strings.HasSuffix(got, "server 1.1.1.1\n"+skip) {
+		t.Errorf("the list must also apply to an edited config:\n%s", got)
+	}
+	for _, bad := range [][]string{
+		{"smartdns_alias_from", "198.51.100.0/24"}, {"smartdns_alias_to", "203.0.113.5"}, {"smartdns_no_alias", "a/b"},
+		{"smartdns_alias_from", "198.51.100.0/24", "smartdns_alias_to", "2001:db8::5"},
+		{"smartdns_alias_from", "x", "smartdns_alias_to", "203.0.113.5"},
+		{"smartdns_alias_from", "198.51.100.0/24", "smartdns_alias_to", strings.Repeat("203.0.113.5 ", 17)},
+	} {
+		if _, err := Render(smartState(bad...), Paths{}); err == nil {
+			t.Errorf("%v accepted", bad)
 		}
 	}
 }

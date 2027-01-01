@@ -12,6 +12,8 @@ import { AccountPage } from "./routes/account";
 import { ClientsPage } from "./routes/clients";
 import { ForwarderPage } from "./routes/forwarder";
 import { ResolverPage } from "./routes/resolver";
+import { SmartDNSPage } from "./routes/smartdns";
+import { SmartDNSUpstreamPage } from "./routes/smartdns-upstream";
 import { HostsPage } from "./routes/hosts";
 import { InspectorPage } from "./routes/inspector";
 import { OptionsPage } from "./routes/options";
@@ -81,6 +83,18 @@ const clientsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/clients",
   component: ClientsPage,
+});
+
+const smartDNSRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/smartdns",
+  component: SmartDNSPage,
+});
+
+const smartDNSUpstreamRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/smartdns-upstream",
+  component: SmartDNSUpstreamPage,
 });
 
 const forwarderRoute = createRoute({
@@ -163,6 +177,8 @@ const routeTree = rootRoute.addChildren([
     lamanlabuhRoute,
     clientsRoute,
     forwarderRoute,
+    smartDNSRoute,
+    smartDNSUpstreamRoute,
     resolverRoute,
     hostsRoute,
     inspectorRoute,

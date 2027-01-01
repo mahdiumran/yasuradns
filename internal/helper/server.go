@@ -383,6 +383,14 @@ func (s *server) handle(parent context.Context, conn net.Conn) {
 		}
 		res, err := s.smartDNSApply(ctx, in)
 		s.respond(conn, res, err)
+	case OpSmartDNSMaintain:
+		var in SmartDNSMaintainInput
+		if err := decodeIn(req.In, &in); err != nil {
+			s.respond(conn, nil, err)
+			return
+		}
+		res, err := s.smartDNSMaintain(ctx, in)
+		s.respond(conn, res, err)
 	case OpFail2banStatus:
 		var in Fail2banStatusInput
 		if err := decodeIn(req.In, &in); err != nil {

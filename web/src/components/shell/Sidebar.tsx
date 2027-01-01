@@ -69,7 +69,7 @@ export function Sidebar({
               <div className="nav-group-items">
                 {group.items.filter((item) => (!["Pengguna", "Keamanan", "Audit"].includes(item.label) || user?.role === "superuser") && (item.label !== "Impor" || importStatus.data?.visible)).map((item) => {
                   const Icon = item.icon;
-                  const active = item.to === "/" ? pathname === "/" : Boolean(item.to && pathname.startsWith(item.to));
+                  const active = item.to === "/" ? pathname === "/" : Boolean(item.to && (pathname === item.to || pathname.startsWith(`${item.to}/`)));
                   if (item.disabled || !item.to) {
                     return (
                       <span

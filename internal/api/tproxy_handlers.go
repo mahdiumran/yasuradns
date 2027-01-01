@@ -71,6 +71,10 @@ func (s *Server) handleTProxyStatus(w http.ResponseWriter, r *http.Request, _ au
 	if !draft && (nft.TablePresent || routes.UnitEnabled) {
 		details = append(details, "state kernel/routing masih aktif saat draft nonaktif")
 	}
+	if v, e := os.ReadFile("/proc/sys/net/ipv4/conf/all/src_valid_mark"); e == nil && draft && strings.TrimSpace(string(v)) == "1" {
+		// The source check then uses the TProxy routing table and drops every client packet.
+		details = append(details, "kernel memakai src_valid_mark=1 (biasanya dari WireGuard), sehingga query yang dialihkan akan dibuang; lihat bagian TProxy di runbook")
+	}
 	if aerr != nil {
 		details = append(details, "status applied tidak tersedia")
 	}

@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -30,21 +31,53 @@ type smartDNSUpstreamStatus struct {
 	Error     string `json:"error,omitempty"`
 }
 
-// handleTestSmartDNS asks every upstream in the list directly, without saving it.
-func (s *Server) handleTestSmartDNS(w http.ResponseWriter, r *http.Request, _ auth.Session) {
+func (s *Server) handleSmartDNSDirectives(w http.ResponseWriter, _ *http.Request, _ auth.Session) {
+	httpx.WriteData(w, http.StatusOK, map[string]any{"directives": render.SmartDNSDirectives, "ignored": render.SmartDNSIgnored}, nil)
+}
+
+// handlePreviewSmartDNS shows the form as configuration lines, a starting point
+// for editing them directly.
+func (s *Server) handlePreviewSmartDNS(w http.ResponseWriter, r *http.Request, _ auth.Session) {
 	var body struct {
-		Servers string `json:"servers"`
+		Options map[string]string `json:"options"`
 	}
 	if err := httpx.DecodeJSON(r, &body); err != nil {
 		httpx.WriteProblem(w, http.StatusBadRequest, "bad_request", "permintaan tidak valid")
 		return
 	}
-	servers, err := render.SmartDNSServers(body.Servers)
+	config, err := render.SmartDNSFormConfig(body.Options)
+	if err != nil {
+		httpx.WriteProblem(w, http.StatusUnprocessableEntity, "validation_error", err.Error())
+		return
+	}
+	httpx.WriteData(w, http.StatusOK, map[string]any{"config": config}, nil)
+}
+
+// handleTestSmartDNS asks every upstream directly, without saving anything: the
+// servers field of the form, or the server lines of a full config.
+func (s *Server) handleTestSmartDNS(w http.ResponseWriter, r *http.Request, _ auth.Session) {
+	var body struct {
+		Servers string `json:"servers"`
+		Config  string `json:"config"`
+	}
+	if err := httpx.DecodeJSON(r, &body); err != nil {
+		httpx.WriteProblem(w, http.StatusBadRequest, "bad_request", "permintaan tidak valid")
+		return
+	}
+	parse, list := render.SmartDNSServers, body.Servers
+	if body.Config != "" {
+		parse, list = render.SmartDNSConfigServers, body.Config
+	}
+	servers, err := parse(list)
 	if err != nil {
 		httpx.WriteProblemExtra(w, http.StatusUnprocessableEntity, "validation_error", err.Error(), map[string]any{"field": "smartdns_servers"})
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), smartDNSProbeTimeout)
+	httpx.WriteData(w, http.StatusOK, map[string]any{"upstreams": probeSmartDNSUpstreams(r.Context(), servers)}, nil)
+}
+
+func probeSmartDNSUpstreams(ctx context.Context, servers []string) []smartDNSUpstreamStatus {
+	ctx, cancel := context.WithTimeout(ctx, smartDNSProbeTimeout)
 	defer cancel()
 	out := make([]smartDNSUpstreamStatus, len(servers))
 	var wg sync.WaitGroup
@@ -52,7 +85,13 @@ func (s *Server) handleTestSmartDNS(w http.ResponseWriter, r *http.Request, _ au
 		wg.Go(func() { out[i] = probeSmartDNSUpstream(ctx, server, nil) })
 	}
 	wg.Wait()
-	httpx.WriteData(w, http.StatusOK, map[string]any{"upstreams": out}, nil)
+	return out
+}
+
+// smartDNSUnsupported: the standard library has no public QUIC client, which
+// HTTP/3 uses too.
+func smartDNSUnsupported(server string) bool {
+	return strings.HasPrefix(server, "quic://") || strings.HasPrefix(server, "h3://")
 }
 
 // probeSmartDNSUpstream takes an address as returned by render.SmartDNSServers.
@@ -77,9 +116,8 @@ func probeSmartDNSUpstream(ctx context.Context, server string, tlsConfig *tls.Co
 		tlsConfig = &tls.Config{ServerName: name, MinVersion: tls.VersionTLS12}
 	}
 	switch u.Scheme {
-	case "quic":
-		// The standard library has no public QUIC client.
-		res.Status, res.Error = "unsupported", "QUIC tidak bisa dicek dari panel"
+	case "quic", "h3": // see smartDNSUnsupported
+		res.Status, res.Error = "unsupported", "QUIC dan HTTP/3 tidak bisa dicek dari panel"
 		return res
 	case "https":
 		answer, err = exchangeDoH(ctx, u.String(), q, tlsConfig)

@@ -177,6 +177,7 @@ func serve(args []string) error {
 		Helper:          ops,
 		Engine:          engineChecker,
 	})
+	go srv.MonitorSmartDNS(ctx)
 	httpSrv := &http.Server{
 		Addr:              cfg.Listen,
 		Handler:           srv.Routes(),

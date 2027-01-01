@@ -78,17 +78,57 @@ test("Opsi reports TProxy status and toggling it adds a pending change", async (
   await expect(page.getByTestId("pending-count")).not.toHaveText("0");
 });
 
-test("Opsi SmartDNS explains a missing domain, then saves the draft", async ({ page }) => {
+test("SmartDNS menu explains a missing domain, saves the draft and edits the config", async ({ page }) => {
   await signIn(page);
+  await page.getByRole("link", { name: "SmartDNS", exact: true }).first().click();
   await page.getByRole("switch", { name: "Aktifkan SmartDNS" }).click();
   await page.getByRole("button", { name: "Simpan SmartDNS" }).click();
   await expect(page.getByRole("alert")).toContainText("SmartDNS: isi minimal satu domain");
   await page.getByLabel("Domain (satu per baris)").fill("tiktok.com");
   await page.getByRole("button", { name: "Simpan SmartDNS" }).click();
-  await expect(page.getByRole("button", { name: "Simpan SmartDNS" })).toBeDisabled();
+  await expect(page.getByText("SmartDNS disimpan ke draft")).toBeVisible(); // the button is also disabled while saving
   await page.reload();
   await expect(page.getByLabel("Domain (satu per baris)")).toHaveValue("tiktok.com");
   await expect(page.getByLabel("Server upstream (satu per baris)")).toHaveValue("1.1.1.1:53\n8.8.8.8:53");
+
+  await page.getByRole("button", { name: "Edit config langsung" }).click();
+  const editor = page.getByLabel("Isi smartdns.conf");
+  await expect(editor).toHaveValue(/^server 1\.1\.1\.1:53\nserver 8\.8\.8\.8:53\n/);
+  await editor.fill("bind [::]:53\nserver 1.1.1.1\nopsi-salah 1\n");
+  await expect(page.getByText(/baris 1\.$/)).toBeVisible();
+  await page.getByRole("button", { name: "Simpan SmartDNS" }).click();
+  await expect(page.getByText(/baris 3: opsi "opsi-salah" tidak dikenal/)).toBeVisible();
+  await editor.fill("server 1.1.1.1\ncname /a.example.com/b.example.net\n");
+  await page.getByRole("button", { name: "Simpan SmartDNS" }).click();
+  await expect(page.getByText("SmartDNS disimpan ke draft")).toBeVisible(); // the button is also disabled while saving
+  await page.reload();
+  await expect(editor).toHaveValue("server 1.1.1.1\ncname /a.example.com/b.example.net\n");
+
+  // As the resolver for every domain it is listed, locked, in the Resolver menu.
+  await page.getByLabel("Dipakai untuk").selectOption("all");
+  await page.getByRole("button", { name: "Simpan SmartDNS" }).click();
+  await expect(page.getByText("SmartDNS disimpan ke draft")).toBeVisible();
+  await page.getByRole("link", { name: "Resolver", exact: true }).first().click();
+  await expect(page.getByRole("table", { name: "Daftar resolver induk" })).toContainText("127.0.0.1:6053");
+  await expect(page.getByRole("button", { name: "Tambah resolver" })).toBeDisabled();
+  // DNSSEC is off in that mode whatever its switch says, so the switch is locked.
+  await page.getByRole("link", { name: "Opsi", exact: true }).first().click();
+  await expect(page.getByRole("switch", { name: "DNSSEC", exact: true })).toBeDisabled();
+  await expect(page.getByText("Mati otomatis selama SmartDNS dipakai untuk semua domain.")).toBeVisible();
+
+  await page.getByRole("link", { name: "Maintenance", exact: true }).first().click();
+  const section = page.getByRole("region", { name: "Pemeliharaan SmartDNS" });
+  for (const action of ["Restart SmartDNS", "Hapus Cache SmartDNS", "Hapus Log SmartDNS"]) {
+    await section.getByRole("button", { name: action }).click();
+    await page.getByRole("button", { name: "Jalankan" }).click();
+    await expect(page.getByText(`${action} berhasil`)).toBeVisible();
+  }
+
+  // The specs share one database: leave SmartDNS off.
+  await page.getByRole("link", { name: "SmartDNS", exact: true }).first().click();
+  await page.getByRole("switch", { name: "Aktifkan SmartDNS" }).click();
+  await page.getByRole("button", { name: "Simpan SmartDNS" }).click();
+  await expect(page.getByText(/^SmartDNS (tersimpan|disimpan)/)).toBeVisible();
 });
 
 test("viewer can inspect Opsi but cannot mutate settings or zones", async ({ page }) => {

@@ -8,14 +8,14 @@ import { getOptionError } from "./optionsUtils";
 
 interface UpstreamStatus { server: string; status: "ok" | "error" | "unsupported"; latency_ms: number; error?: string; }
 
-/** Checks the servers as typed; `auto` also checks once when the card opens. */
-export function SmartDNSUpstreams({ servers, auto, disabled }: { servers: string; auto: boolean; disabled: boolean }) {
+/** Checks the form servers, or the server lines of a full config, as typed; `auto` also checks once when the card opens. */
+export function SmartDNSUpstreams({ source, auto, disabled }: { source: { servers: string } | { config: string }; auto: boolean; disabled: boolean }) {
   const [rows, setRows] = useState<UpstreamStatus[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const check = async () => {
     setBusy(true); setError("");
-    try { setRows((await api<{ upstreams: UpstreamStatus[] }>("/api/smartdns/test", { method: "POST", body: JSON.stringify({ servers }) })).upstreams); }
+    try { setRows((await api<{ upstreams: UpstreamStatus[] }>("/api/smartdns/test", { method: "POST", body: JSON.stringify(source) })).upstreams); }
     catch (e) { setRows([]); setError(getOptionError(e)); }
     finally { setBusy(false); }
   };

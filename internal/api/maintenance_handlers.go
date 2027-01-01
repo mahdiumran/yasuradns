@@ -3,9 +3,11 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"yasuradns/internal/audit"
@@ -61,6 +63,32 @@ func (s *Server) serviceAction(op, action, label string) func(http.ResponseWrite
 		}
 		s.audit(r, sess, action, "service", "unbound", label+" berhasil", "", "success")
 		httpx.WriteData(w, http.StatusOK, map[string]any{"ok": true, "output": res.Output}, nil)
+	}
+}
+
+// smartDNSAction restarts SmartDNS or clears its cache or log.
+func (s *Server) smartDNSAction(op, label string) func(http.ResponseWriter, *http.Request, auth.Session) {
+	return func(w http.ResponseWriter, r *http.Request, sess auth.Session) {
+		if s.Helper == nil {
+			httpx.WriteProblem(w, http.StatusConflict, "maintenance_unavailable", f2bNoHelper)
+			return
+		}
+		if !s.requireIdle(w, r) {
+			return
+		}
+		action := "maintenance.smartdns_" + strings.ReplaceAll(op, "-", "_")
+		var res helper.SmartDNSApplyResult
+		if err := s.Helper.Call(r.Context(), helper.OpSmartDNSMaintain, helper.SmartDNSMaintainInput{Action: op}, &res); err != nil {
+			why := err.Error()
+			if re := (*helper.RemoteError)(nil); errors.As(err, &re) {
+				why = strings.TrimPrefix(re.Message, re.Code+": ") // the code means nothing to the operator
+			}
+			s.audit(r, sess, action, "service", "smartdns", label+" gagal: "+why, "", "failure")
+			httpx.WriteProblem(w, http.StatusBadGateway, "smartdns_maintain_failed", label+" gagal: "+why)
+			return
+		}
+		s.audit(r, sess, action, "service", "smartdns", label+" berhasil", "", "success")
+		httpx.WriteData(w, http.StatusOK, map[string]any{"ok": true, "output": res.Detail}, nil)
 	}
 }
 

@@ -213,7 +213,7 @@ func Clear(ctx context.Context, db *sql.DB) error {
 		return err
 	}
 	defer tx.Rollback()
-	for _, q := range []string{`DELETE FROM metrics_samples`, `DELETE FROM metrics_rollup`} {
+	for _, q := range []string{`DELETE FROM metrics_samples`, `DELETE FROM metrics_rollup`, `DELETE FROM smartdns_checks`} {
 		if _, err := tx.ExecContext(ctx, q); err != nil {
 			return err
 		}

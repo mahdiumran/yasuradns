@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Download, Eraser, Power, RefreshCw, RotateCcw, RotateCw, type LucideIcon } from "lucide-react";
+import { DatabaseZap, Download, Eraser, Power, RefreshCw, RotateCcw, RotateCw, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -44,6 +44,15 @@ export const actions: ActionDef[] = [
   { key: "reboot", icon: Power, group: "Server", title: "Reboot Server", path: "/api/maintenance/reboot", kind: "reboot", superuserOnly: true, phrase: "REBOOT", danger: true,
     summary: "Reboot seluruh server (aksi terpisah dari reload/restart).",
     consequence: "Server akan reboot dan koneksi panel akan terputus. Layanan DNS berhenti selama boot. Tindakan dicatat di audit sebelum reboot." },
+  { key: "smartdns-restart", icon: RotateCw, group: "SmartDNS", title: "Restart SmartDNS", path: "/api/maintenance/smartdns/restart", kind: "sync", superuserOnly: false,
+    summary: "Restart layanan SmartDNS tanpa mengubah konfigurasinya.",
+    consequence: "SmartDNS berhenti sesaat; selama itu Unbound mencari jawaban sendiri. Hanya bisa dijalankan saat SmartDNS aktif." },
+  { key: "smartdns-cache", icon: DatabaseZap, group: "SmartDNS", title: "Hapus Cache SmartDNS", path: "/api/maintenance/smartdns/clear-cache", kind: "sync", superuserOnly: false,
+    summary: "Buang jawaban dan hasil ukur yang tersimpan agar IP tercepat diukur ulang.",
+    consequence: "Cache SmartDNS di memori dan disk dikosongkan, lalu layanannya dijalankan ulang. Jawaban yang masih ada di cache Unbound tetap dipakai sampai TTL-nya habis. Hanya bisa dijalankan saat SmartDNS aktif." },
+  { key: "smartdns-log", icon: Eraser, group: "SmartDNS", title: "Hapus Log SmartDNS", path: "/api/maintenance/smartdns/clear-log", kind: "sync", superuserOnly: false,
+    summary: "Kosongkan log layanan SmartDNS di server.",
+    consequence: "Log SmartDNS dihapus permanen. Log sistem, log query DNS, dan riwayat Upstream SmartDNS tidak ikut terhapus." },
 ];
 
 export function MaintenanceActions() {
@@ -79,8 +88,10 @@ export function MaintenanceActions() {
     <>
       {disconnected ? <div role="alert" className="alert alert-warning">{disconnected} Panel tidak akan merespons sampai server menyala kembali.</div> : null}
       {role === "viewer" ? <p role="status" className="alert alert-info">Peran viewer hanya dapat melihat; aksi dinonaktifkan.</p> : null}
-      <div className="maint-grid">
-        {actions.map((a) => {
+      {[false, true].map((smartdns) => <section key={String(smartdns)} className="maint-section" aria-label={smartdns ? "Pemeliharaan SmartDNS" : "Pemeliharaan DNS dan server"}>
+        <h2>{smartdns ? "SmartDNS" : "DNS dan server"}</h2>
+        <div className="maint-grid">
+        {actions.filter((a) => (a.group === "SmartDNS") === smartdns).map((a) => {
           const Icon = a.icon;
           return (
             <Card key={a.key} className={a.danger ? "maint-card maint-card-danger" : "maint-card"}>
@@ -99,7 +110,8 @@ export function MaintenanceActions() {
             </Card>
           );
         })}
-      </div>
+        </div>
+      </section>)}
       <Dialog
         open={pending !== null}
         onClose={close}

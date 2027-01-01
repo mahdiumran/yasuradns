@@ -19,7 +19,7 @@ import (
 
 var optionKeys = []string{"dnssec", "safesearch", "do_ip6", "refuse_any", "query_streaming_enabled", "extended_statistics", "tproxy_enabled", "snmp_enabled", "val_permissive_mode", "local_root_zones", "cache_msg", "cache_rrset", "cache_key", "cache_neg", "cache_infra", "bloomfilter_size", "bloomfilter_interval", "bloomfilter_threshold", "bloomfilter_ratelimit",
 	"smartdns_enabled", "smartdns_mode", "smartdns_domains", "smartdns_servers", "smartdns_speed_check", "smartdns_response_mode", "smartdns_dualstack", "smartdns_prefetch", "smartdns_serve_expired", "smartdns_cache_size", "smartdns_max_ips", "smartdns_ttl_min", "smartdns_ttl_max", "smartdns_ecs",
-	"smartdns_ttl_reply_max", "smartdns_expired_ttl", "smartdns_expired_reply_ttl", "smartdns_cache_persist", "smartdns_block_https", "smartdns_extra"}
+	"smartdns_ttl_reply_max", "smartdns_expired_ttl", "smartdns_expired_reply_ttl", "smartdns_cache_persist", "smartdns_block_https", "smartdns_alias_from", "smartdns_alias_to", "smartdns_no_alias", "smartdns_editor", "smartdns_config"}
 var boolOptions = map[string]bool{"dnssec": true, "safesearch": true, "do_ip6": true, "refuse_any": true, "query_streaming_enabled": true, "extended_statistics": true, "tproxy_enabled": true, "snmp_enabled": true, "val_permissive_mode": true, "local_root_zones": true,
 	"smartdns_enabled": true, "smartdns_dualstack": true, "smartdns_prefetch": true, "smartdns_serve_expired": true, "smartdns_cache_persist": true, "smartdns_block_https": true}
 

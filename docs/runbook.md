@@ -11,7 +11,7 @@ oleh proyek ini. Panduan memakai panel ada di `docs/panduan.md`, yang tampil di 
 |---|---|---|
 | `yasuradns-helper.service` | root | Helper operasi bertipe dengan hak istimewa di `/run/yasuradns/helper.sock` |
 | `yasuradns.service` | `yasuradns:unbound` | Web API + SPA tertanam di socket `/run/yasuradns-web/web.sock` (di belakang nginx) |
-| `yasuradns-smartdns.service` | sementara (`DynamicUser`) | SmartDNS opsional di `127.0.0.1:6053`; nonaktif sampai dinyalakan di **Opsi** |
+| `yasuradns-smartdns.service` | sementara (`DynamicUser`) | SmartDNS opsional di `127.0.0.1:6053`; nonaktif sampai dinyalakan di menu **SmartDNS** |
 | vhost nginx `/etc/nginx/sites-available/yasuradns` | — | Front end TLS di `:40443` (bawaan) |
 | vhost nginx `/etc/nginx/sites-available/yasuradns-staging` | — | Listener staging di `:40444`, tidak aktif secara bawaan |
 
@@ -286,6 +286,20 @@ terapkan ulang lewat panel agar kepemilikan tetap benar. Menonaktifkan TProxy
 membersihkan tabel nft terkelola dan entri policy routing milik yasuradns, lalu
 memverifikasi bahwa semuanya sudah hilang.
 
+Bila status benar tetapi query klien ke resolver lain tidak terjawab, periksa
+`src_valid_mark`. Nilai `1` (biasanya dipasang WireGuard/`wg-quick`) membuat kernel
+membuang semua paket yang dialihkan. Ubah ke `0` hanya bila WireGuard di server ini
+tidak merutekan seluruh trafik (`AllowedIPs = 0.0.0.0/0`), karena mode itu membutuhkannya:
+
+```sh
+cat /proc/sys/net/ipv4/conf/all/src_valid_mark
+sudo sysctl -w net.ipv4.conf.all.src_valid_mark=0
+```
+
+TProxy hanya mengalihkan trafik masuk. Query SmartDNS dan Unbound ke upstream
+adalah trafik keluar, jadi tidak ikut teralihkan. Bila router di depan yang
+mengalihkan port 53 ke server ini, kecualikan alamat server ini agar tidak berputar.
+
 ## SmartDNS
 
 `install.sh` mengunduh biner resmi SmartDNS dengan versi dan checksum terkunci ke
@@ -300,7 +314,7 @@ Jawaban SmartDNS tidak membawa tanda tangan DNSSEC, maka domain terpilih diberi
 
 ```bash
 systemctl status yasuradns-smartdns
-journalctl -u yasuradns-smartdns -n 50
+journalctl --namespace=+yasuradns-smartdns -u yasuradns-smartdns -n 50   # log-nya terpisah
 dig @127.0.0.1 -p 6053 www.tiktok.com   # langsung ke SmartDNS
 ```
 

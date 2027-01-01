@@ -86,7 +86,7 @@ superuser dapat menerapkan ulang versi lama dari sana.
 SmartDNS mengukur kecepatan setiap alamat IP jawaban dari server ini, lalu
 memilih yang tercepat. Nonaktif secara bawaan.
 
-1. Buka **Opsi**, kartu **SmartDNS**, lalu nyalakan sakelarnya.
+1. Buka menu **SmartDNS** di grup **Jaringan**, lalu nyalakan sakelarnya.
 2. Pilih pemakaiannya:
    - **Domain tertentu saja** (disarankan): isi domainnya, misalnya
      `tiktok.com`, `tiktokv.com`, dan `tiktokcdn.com`. Subdomain ikut otomatis.
@@ -107,9 +107,20 @@ Yang perlu diketahui:
 - SmartDNS memilih alamat IP tujuan, bukan jalur internetnya. Hasil ukurnya
   berlaku dari server DNS, jadi paling berguna bila server dan pelanggan memakai
   jalur internet yang sama.
-- **Konfigurasi tambahan** menerima aturan jawaban dari `smartdns.conf` lama,
-  misalnya `ip-alias`, `ip-rules`, `cname`, dan `domain-rules`. Berkas daftar yang
-  dirujuknya harus disalin dulu ke `/etc/smartdns/` di server.
+- Selama dipakai untuk semua domain, sakelar DNSSEC di **Opsi** terkunci mati.
+- Bila dipakai untuk semua domain, SmartDNS tampil sebagai baris terkunci
+  `127.0.0.1:6053` di menu **Resolver**, dan resolver lain harus dihapus.
+- Menu **Upstream SmartDNS** di grup **Monitor** menampilkan server yang sedang
+  dipakai, dicek tiap menit: status, latensi, dan ketersediaan 24 jam terakhir.
+- **Ganti IP CDN** mengganti jawaban dari jaringan CDN tertentu dengan IP pilihan
+  Anda, lalu SmartDNS memakai yang tercepat. Domain yang bermasalah dengan
+  penggantian ini dimasukkan ke **Domain tanpa penggantian IP**.
+- **Edit config langsung** membuka isi `smartdns.conf`. Semua opsi SmartDNS yang
+  cocok untuk panel bisa dipakai, dan config lama bisa ditempel utuh. Baris
+  `bind`, log, audit, dan plugin diabaikan karena diatur panel. Berkas yang
+  dirujuk (`-file`, `conf-file`) harus disalin dulu ke `/etc/smartdns/` di server.
+- Saat **Edit config langsung** aktif, isian formulir tidak dipakai, kecuali
+  sakelar, pilihan pemakaian, dan kedua daftar domain.
 - **IP tercepat** menunggu semua hasil ukur sehingga query pertama lebih lama;
   **Seimbang** cocok untuk kebanyakan jaringan.
 - Bila SmartDNS mati, server kembali mencari jawaban sendiri.
@@ -138,6 +149,9 @@ CSV dulu bila perlu.
 | Reload Unbound | superuser, noc | Memuat ulang konfigurasi tanpa memutus DNS. |
 | Restart Unbound | superuser, noc | Bila DNS bermasalah; DNS terhenti sesaat. |
 | Update Blacklist | superuser, noc | Mengambil daftar blokir terbaru. |
+| Restart SmartDNS | superuser, noc | Menjalankan ulang SmartDNS; sementara itu DNS tetap menjawab lewat Unbound. |
+| Hapus Cache SmartDNS | superuser, noc | Membuang jawaban tersimpan agar IP tercepat diukur ulang. |
+| Hapus Log SmartDNS | superuser, noc | Mengosongkan log layanan SmartDNS. |
 | Hapus Log & Statistik | superuser | Mengosongkan log query, log job, dan statistik; Audit tetap ada. |
 | Pembaruan panel | superuser | Memasang versi panel terbaru. |
 | Reset ke Default | superuser | Mengembalikan konfigurasi DNS ke bawaan. |

@@ -1529,6 +1529,8 @@ a.nav-item:hover {
   .pending-tray-actions .btn { flex: 1; }
 }
 
+.maint-section { display: flex; flex-direction: column; gap: 12px; }
+.maint-section h2 { margin: 0; font-size: 16px; font-weight: 700; }
 .maint-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));

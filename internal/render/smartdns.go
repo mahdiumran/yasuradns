@@ -18,20 +18,7 @@ import (
 // repeated in systemd/yasuradns-smartdns.service, which waits for it.
 const SmartDNSAddr = "127.0.0.1:6053"
 
-const (
-	maxSmartDNSServers = 32
-	maxSmartDNSExtra   = 128 << 10
-	// SmartDNSListDir is the only place extra rules may read lists from.
-	SmartDNSListDir = "/etc/smartdns/"
-)
-
-// smartDNSExtra lists the directives allowed in smartdns_extra: answer rules
-// only. Listeners, plugins, includes, logs and upstreams stay with the panel.
-var smartDNSExtra = []string{
-	"address", "blacklist-ip", "bogus-nxdomain", "cname", "domain-rules", "domain-set",
-	"dualstack-ip-selection-threshold", "force-AAAA-SOA", "force-qtype-SOA", "https-record",
-	"ignore-ip", "ip-alias", "ip-rules", "ip-set", "local-ttl", "max-query-limit", "rr-ttl", "whitelist-ip",
-}
+const maxSmartDNSServers = 32
 
 var (
 	smartDNSSpeedCheck = regexp.MustCompile(`^(none|(ping|tcp:[0-9]{1,5})(,(ping|tcp:[0-9]{1,5})){0,5})$`)
@@ -61,13 +48,7 @@ func renderSmartDNS(s configstate.State) (smartDNSFiles, error) {
 	if !smartDNSEnabled(s) {
 		return out, nil
 	}
-	defaults := configstate.Defaults().Settings
-	get := func(k string) string {
-		if v, ok := s.Settings[k]; ok {
-			return strings.TrimSpace(v)
-		}
-		return defaults[k]
-	}
+	get := smartDNSSetting(s.Settings)
 
 	zones := []string{"."}
 	switch mode := get("smartdns_mode"); mode {
@@ -99,12 +80,61 @@ func renderSmartDNS(s configstate.State) (smartDNSFiles, error) {
 		}
 	}
 
+	var body string
+	var err error
+	switch editor := get("smartdns_editor"); editor {
+	case "form":
+		body, err = SmartDNSFormConfig(s.Settings)
+	case "raw":
+		if body, err = smartDNSRawConfig(get("smartdns_config")); err != nil {
+			err = fmt.Errorf("smartdns_config: %w", err)
+		}
+	default:
+		err = fmt.Errorf("smartdns_editor: nilai tidak valid %q", editor)
+	}
+	if err != nil {
+		return out, err
+	}
+	// The cache directory comes from CacheDirectory= in the unit.
+	out.conf = Header + "bind " + SmartDNSAddr + "\nbind-tcp " + SmartDNSAddr + "\n" +
+		"cache-file /var/cache/yasuradns-smartdns/smartdns.cache\nlog-level warn\nlog-file /dev/null\nlog-console yes\n" + body
+	for _, raw := range splitList(get("smartdns_no_alias")) {
+		d, err := protection.NormalizeDomain(raw)
+		if err != nil {
+			return out, fmt.Errorf("smartdns_no_alias: domain tidak valid %q", raw)
+		}
+		out.conf += "domain-rules /" + d + "/ -no-ip-alias\n"
+	}
+	for _, z := range zones {
+		if z != "." {
+			out.insecure += fmt.Sprintf("    domain-insecure: %q\n", z)
+		}
+		// forward-first: Unbound resolves by itself while SmartDNS is down. TCP makes
+		// that quick: a closed port is refused at once, UDP waits over 10 seconds.
+		out.forward += fmt.Sprintf("forward-zone:\n    name: %q\n    forward-first: yes\n    forward-tcp-upstream: yes\n    forward-addr: %q\n", z, strings.Replace(SmartDNSAddr, ":", "@", 1))
+	}
+	return out, nil
+}
+
+func smartDNSSetting(settings map[string]string) func(string) string {
+	defaults := configstate.Defaults().Settings
+	return func(k string) string {
+		if v, ok := settings[k]; ok {
+			return strings.TrimSpace(v)
+		}
+		return defaults[k]
+	}
+}
+
+// SmartDNSFormConfig turns the form settings into smartdns.conf lines, without
+// the lines the panel always writes itself.
+func SmartDNSFormConfig(settings map[string]string) (string, error) {
+	get := smartDNSSetting(settings)
 	servers, err := SmartDNSServers(get("smartdns_servers"))
 	if err != nil {
-		return out, fmt.Errorf("smartdns_servers: %w", err)
+		return "", fmt.Errorf("smartdns_servers: %w", err)
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%sbind %s\nbind-tcp %s\n", Header, SmartDNSAddr, SmartDNSAddr)
 	for _, server := range servers {
 		addr, name, _ := strings.Cut(server, "#")
 		b.WriteString("server " + addr)
@@ -122,12 +152,12 @@ func renderSmartDNS(s configstate.State) (smartDNSFiles, error) {
 		}
 	}
 	if !ok {
-		return out, fmt.Errorf("smartdns_speed_check: gunakan ping, tcp:port, atau none (contoh: ping,tcp:443)")
+		return "", fmt.Errorf("smartdns_speed_check: gunakan ping, tcp:port, atau none (contoh: ping,tcp:443)")
 	}
 	b.WriteString("speed-check-mode " + speed + "\n")
 	response := get("smartdns_response_mode")
 	if !slices.Contains([]string{"first-ping", "fastest-ip", "fastest-response"}, response) {
-		return out, fmt.Errorf("smartdns_response_mode: nilai tidak valid %q", response)
+		return "", fmt.Errorf("smartdns_response_mode: nilai tidak valid %q", response)
 	}
 	b.WriteString("response-mode " + response + "\n")
 	for _, o := range []struct{ key, directive string }{
@@ -156,64 +186,66 @@ func renderSmartDNS(s configstate.State) (smartDNSFiles, error) {
 		}
 		n, err := strconv.Atoi(v)
 		if err != nil || n < o.min || n > o.max {
-			return out, fmt.Errorf("%s: isi angka %d sampai %d", o.key, o.min, o.max)
+			return "", fmt.Errorf("%s: isi angka %d sampai %d", o.key, o.min, o.max)
 		}
 		fmt.Fprintf(&b, "%s %d\n", o.directive, n)
 	}
 	if ecs := get("smartdns_ecs"); ecs != "" {
 		p, err := netip.ParsePrefix(ecs)
 		if err != nil {
-			return out, fmt.Errorf("smartdns_ecs: gunakan format IP/prefix, contoh 203.0.113.0/24")
+			return "", fmt.Errorf("smartdns_ecs: gunakan format IP/prefix, contoh 203.0.113.0/24")
 		}
 		b.WriteString("edns-client-subnet " + p.Masked().String() + "\n")
 	}
-	if settingBool(s.Settings, "smartdns_block_https", false) {
+	if settingBool(settings, "smartdns_block_https", false) {
 		b.WriteString("force-qtype-SOA 65\n")
 	}
-	// The directory comes from CacheDirectory= in the unit.
-	b.WriteString("cache-file /var/cache/yasuradns-smartdns/smartdns.cache\nlog-level warn\nlog-file /dev/null\nlog-console yes\n")
-	extra, err := smartDNSExtraRules(get("smartdns_extra"))
+	alias, err := smartDNSAlias(splitList(get("smartdns_alias_from")), splitList(get("smartdns_alias_to")))
 	if err != nil {
-		return out, fmt.Errorf("smartdns_extra: %w", err)
+		return "", err
 	}
-	b.WriteString(extra)
-
-	out.conf = b.String()
-	for _, z := range zones {
-		if z != "." {
-			out.insecure += fmt.Sprintf("    domain-insecure: %q\n", z)
-		}
-		// forward-first: Unbound resolves by itself while SmartDNS is down. TCP makes
-		// that quick: a closed port is refused at once, UDP waits over 10 seconds.
-		out.forward += fmt.Sprintf("forward-zone:\n    name: %q\n    forward-first: yes\n    forward-tcp-upstream: yes\n    forward-addr: %q\n", z, strings.Replace(SmartDNSAddr, ":", "@", 1))
-	}
-	return out, nil
+	b.WriteString(alias)
+	return b.String(), nil
 }
 
-func smartDNSExtraRules(text string) (string, error) {
-	if len(text) > maxSmartDNSExtra {
-		return "", fmt.Errorf("maksimal %d KB", maxSmartDNSExtra>>10)
+// smartDNSAliasMax: SmartDNS measures only this many replacement addresses.
+const smartDNSAliasMax = 16
+
+// smartDNSAlias replaces any answer inside the from networks by the to addresses
+// of the same family, of which SmartDNS then picks the fastest.
+func smartDNSAlias(from, to []string) (string, error) {
+	if (len(from) == 0) != (len(to) == 0) {
+		return "", fmt.Errorf("smartdns_alias_to: jaringan CDN dan IP pengganti harus diisi keduanya")
+	}
+	var v4, v6 []string
+	for _, raw := range to {
+		ip, err := netip.ParseAddr(raw)
+		if err != nil || ip.Zone() != "" || ip.IsLoopback() || ip.IsUnspecified() {
+			return "", fmt.Errorf("smartdns_alias_to: IP tidak valid %q", raw)
+		}
+		if ip = ip.Unmap(); ip.Is4() {
+			v4 = append(v4, ip.String())
+		} else {
+			v6 = append(v6, ip.String())
+		}
+	}
+	if len(v4) > smartDNSAliasMax || len(v6) > smartDNSAliasMax {
+		return "", fmt.Errorf("smartdns_alias_to: maksimal %d IPv4 dan %d IPv6, sebanyak yang diukur SmartDNS", smartDNSAliasMax, smartDNSAliasMax)
 	}
 	var b strings.Builder
-	for i, line := range strings.Split(text, "\n") {
-		f := strings.Fields(line)
-		if len(f) == 0 || strings.HasPrefix(f[0], "#") {
-			continue
+	for _, raw := range from {
+		p, err := netip.ParsePrefix(raw)
+		if err != nil {
+			return "", fmt.Errorf("smartdns_alias_from: jaringan tidak valid %q (contoh: 198.51.100.0/24)", raw)
 		}
-		if !slices.Contains(smartDNSExtra, f[0]) {
-			return "", fmt.Errorf("baris %d: %q tidak bisa dipakai di sini; yang bisa: %s", i+1, f[0], strings.Join(smartDNSExtra, ", "))
+		ips := v4
+		if p.Addr().Is6() {
+			ips = v6
 		}
-		for j, x := range f {
-			if strings.ContainsFunc(x, func(r rune) bool { return r < 0x20 || r == 0x7f }) || strings.HasSuffix(x, "\\") {
-				return "", fmt.Errorf("baris %d: karakter tidak valid", i+1)
-			}
-			if strings.TrimLeft(x, "-") == "file" || strings.HasPrefix(x, "-f") {
-				if j+1 == len(f) || !strings.HasPrefix(f[j+1], SmartDNSListDir) || strings.Contains(f[j+1], "..") {
-					return "", fmt.Errorf("baris %d: berkas daftar harus berada di %s", i+1, SmartDNSListDir)
-				}
-			}
+		if len(ips) == 0 {
+			return "", fmt.Errorf("smartdns_alias_to: belum ada IP pengganti yang sejenis dengan %s", p)
 		}
-		b.WriteString(strings.Join(f, " ") + "\n")
+		b.WriteString("ip-alias " + p.Masked().String() + " " + strings.Join(ips, ",") + "\n")
 	}
 	return b.String(), nil
 }
@@ -237,7 +269,7 @@ func SmartDNSServers(list string) ([]string, error) {
 			raws = append(raws, splitList(line)...)
 			continue
 		}
-		raw, err := smartDNSServerLine(strings.Fields(line))
+		raw, err := smartDNSServerLine(strings.Fields(line), true)
 		if err != nil {
 			return nil, err
 		}
@@ -262,8 +294,9 @@ func SmartDNSServers(list string) ([]string, error) {
 	return out, nil
 }
 
-// smartDNSServerLine turns a smartdns.conf server line into the panel's form.
-func smartDNSServerLine(f []string) (string, error) {
+// smartDNSServerLine turns a smartdns.conf server line into the panel's form,
+// which has no place for options other than -host-name (an error when strict).
+func smartDNSServerLine(f []string, strict bool) (string, error) {
 	scheme, ok := map[string]string{"server": "", "server-tcp": "tcp://", "server-tls": "tls://", "server-quic": "quic://", "server-https": "https://"}[f[0]]
 	if !ok || len(f) < 2 {
 		return "", fmt.Errorf("baris server tidak valid %q", strings.Join(f, " "))
@@ -272,11 +305,13 @@ func smartDNSServerLine(f []string) (string, error) {
 	if !strings.Contains(raw, "://") {
 		raw = scheme + raw
 	}
-	for i := 2; i < len(f); i += 2 {
-		if strings.TrimLeft(f[i], "-") != "host-name" || i+1 == len(f) {
-			return "", fmt.Errorf("opsi server %q belum didukung; yang bisa hanya -host-name", f[i])
+	for i := 2; i < len(f); i++ {
+		if strings.TrimLeft(f[i], "-") == "host-name" && i+1 < len(f) {
+			raw += "#" + f[i+1]
+			i++
+		} else if strict {
+			return "", fmt.Errorf("opsi server %q hanya bisa dipakai di Edit config", f[i])
 		}
-		raw += "#" + f[i+1]
 	}
 	return raw, nil
 }
@@ -285,6 +320,7 @@ func smartDNSServerLine(f []string) (string, error) {
 // and reports whether the host is an IP address.
 func smartDNSServer(raw string) (string, bool, error) {
 	bad := fmt.Errorf("server tidak valid %q (contoh: 1.1.1.1:53, tls://9.9.9.9, https://dns.google/dns-query)", raw)
+	raw = strings.TrimPrefix(raw, "udp://")
 	scheme, host, port, path, name := "", "", "", "", ""
 	if !strings.Contains(raw, "://") {
 		addr, _, err := parseUpstream(raw)

@@ -493,6 +493,14 @@ export async function invalidateConfig(qc: QueryClient) {
   ]);
 }
 
+/** Refreshes the draft status and words the toast after saving: some settings change no file, so nothing is left to apply. */
+export async function draftSavedMessage(qc: QueryClient, what: string): Promise<string> {
+  await invalidateConfig(qc);
+  return qc.getQueryData<ConfigStatus>(queryKeys.configStatus)?.pending === false
+    ? `${what} tersimpan. Konfigurasi aktif tidak berubah, jadi tidak ada yang perlu diterapkan.`
+    : `${what} disimpan ke draft`;
+}
+
 export function useJobPoll(jobId: string | null, enabled: boolean) {
   return useQuery({
     queryKey: ["job", jobId],

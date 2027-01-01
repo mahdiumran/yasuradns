@@ -164,7 +164,7 @@ func TestMaintenanceRoleMatrix(t *testing.T) {
 	e.srv.BlocklistRunner = blocklist.RunnerFunc(func(context.Context, blocklist.RunOptions, func(string)) (blocklist.RunSummary, error) {
 		return blocklist.RunSummary{}, nil
 	})
-	routine := []string{"/api/actions/reload", "/api/actions/restart", "/api/maintenance/update-blocklist"}
+	routine := []string{"/api/actions/reload", "/api/actions/restart", "/api/maintenance/smartdns/restart", "/api/maintenance/smartdns/clear-cache", "/api/maintenance/smartdns/clear-log", "/api/maintenance/update-blocklist"}
 	superOnly := []string{"/api/maintenance/clear-data", "/api/maintenance/reset", "/api/maintenance/reboot"}
 	e.mustLogin(t, "viewer", "long-password-123")
 	for _, p := range append(append([]string{}, routine...), superOnly...) {
