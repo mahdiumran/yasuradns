@@ -66,7 +66,7 @@ export function PanelUpdate() {
         <div className="maint-pending">
           {running ? (
             <div role="status" className="alert alert-info">
-              Memasang v{status.data?.version}. Panel akan terputus sebentar dan halaman ini dimuat ulang otomatis setelah selesai. DNS tetap berjalan.
+              Memasang v{status.data?.version}. Panel terputus selama pemasangan (beberapa menit bila Unbound ikut diperbarui) dan halaman ini dimuat ulang otomatis setelah selesai. DNS tetap berjalan.
             </div>
           ) : null}
           {state === "failed" ? (
@@ -99,7 +99,7 @@ export function PanelUpdate() {
           </>
         }
       >
-        <p>Paket diperiksa tanda tangannya, panel dan database dicadangkan, lalu versi baru dipasang. Panel terputus sebentar; DNS tetap berjalan. Jika versi baru tidak sehat, versi lama dipulihkan otomatis.</p>
+        <p>Paket diperiksa tanda tangannya, panel dan database dicadangkan, lalu versi baru dipasang. Panel terputus selama pemasangan; DNS tetap berjalan. Bila Unbound ikut diperbarui, pemasangan butuh beberapa menit dan DNS terputus sekitar 2 detik di akhir, jadi lakukan di jam sepi. Jika versi baru tidak sehat, versi lama dipulihkan otomatis.</p>
         <div>
           <Label htmlFor="update-confirm">Ketik UPDATE untuk konfirmasi</Label>
           <Input id="update-confirm" mono value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />

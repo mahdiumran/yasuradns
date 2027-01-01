@@ -33,7 +33,8 @@ func DefaultPaths() []string {
 }
 
 // Updater replaces the running panel. It must not run inside a yasuradns unit it
-// stops; yasuradns-update@.service is its own unit. Unbound is never stopped.
+// stops; yasuradns-update@.service is its own unit. Unbound keeps running;
+// install.sh restarts it only after rebuilding a changed engine.
 type Updater struct {
 	Source    Source
 	Current   string

@@ -166,7 +166,9 @@ konfigurasi**.
 
 1. Buka **Maintenance → Pembaruan panel**. Klik **Cek pembaruan** bila perlu.
 2. Baca catatan rilisnya, klik **Perbarui**, lalu ketik `UPDATE`.
-3. Panel terputus sebentar dan halaman dimuat ulang otomatis. DNS tetap berjalan.
+3. Panel terputus selama pemasangan dan halaman dimuat ulang otomatis. DNS tetap
+   berjalan. Bila Unbound ikut diperbarui, pemasangan butuh beberapa menit dan DNS
+   terputus sekitar 2 detik di akhir, jadi lakukan di jam sepi.
 
 Pembaruan ditolak selama ada proses lain yang berjalan. Bila versi baru tidak
 sehat, versi lama beserta datanya dipulihkan otomatis dan penyebabnya ditampilkan.

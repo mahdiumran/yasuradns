@@ -95,9 +95,10 @@ yang bekerja berurutan:
    dengan versi baru.
 5. Bila gagal, semua yang dicadangkan dipulihkan dan versi lama dinyalakan lagi.
 
-Unbound tidak dihentikan, sehingga DNS tetap melayani. Pembaruan panel juga tidak
-mengganti engine Unbound yang sudah lolos verifikasi; untuk itu lihat bagian
-engine. Vhost nginx yang berubah baru aktif setelah `systemctl reload nginx`.
+DNS tetap melayani selama pembaruan. Bila rilis membawa pin atau patch engine yang
+berubah, `install.sh` juga membangun ulang Unbound (beberapa menit, panel mati
+selama itu) lalu memulainya ulang sekali; lihat bagian engine. Pemulihan otomatis
+mengembalikan panel, bukan engine. Vhost nginx yang berubah baru aktif setelah `systemctl reload nginx`.
 
 ```sh
 journalctl -u 'yasuradns-update@*' -n 200     # log lengkap pembaruan
