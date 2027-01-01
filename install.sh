@@ -191,6 +191,30 @@ owned_install root "${HELPER_GROUP}" -m 0640 "${TOKEN_PERSIST}" "${TOKEN_RUNTIME
 install -d -m 0755 "${ROOT}/usr/local/sbin" "${ROOT}/usr/local/lib/yasuradns"
 install -m 0755 "${BIN_SRC}" "${ROOT}/usr/local/sbin/yasuradns"
 
+# --- SmartDNS (optional, Opsi -> SmartDNS): static upstream binary, pinned ----
+# Off until the panel enables it, so a failed download does not stop the install.
+SMARTDNS_RELEASE=Release48.5
+install_smartdns() {
+  local asset sum bin=/usr/local/sbin/yasuradns-smartdns part=/var/cache/yasuradns/smartdns.download
+  case "$(uname -m)" in
+    x86_64) asset=smartdns-x86_64 sum=a12dc36b7e1f32cfc46e003ab559ee4957a5a4b01b735ce552ad297690eeb2b9 ;;
+    aarch64) asset=smartdns-aarch64 sum=024f8c876ad2519f14e032168efa88516a0937fb9f4d96783c7192ef08564668 ;;
+    *) log "no SmartDNS build for $(uname -m)"; return 0 ;;
+  esac
+  if printf '%s  %s\n' "${sum}" "${bin}" | sha256sum -c - >/dev/null 2>&1; then return 0; fi
+  log "downloading SmartDNS ${SMARTDNS_RELEASE}"
+  install -d -m 0755 /var/cache/yasuradns
+  if curl -fsSL --retry 3 --retry-connrefused --connect-timeout 15 --max-time 300 -o "${part}" \
+      "https://github.com/smartdns/smartdns/releases/download/${SMARTDNS_RELEASE}/${asset}" &&
+    printf '%s  %s\n' "${sum}" "${part}" | sha256sum -c - >/dev/null 2>&1; then
+    install -m 0755 "${part}" "${bin}"
+    systemctl try-restart yasuradns-smartdns.service 2>/dev/null || true
+  else
+    log "WARNING: SmartDNS could not be downloaded; run install.sh again before enabling it"
+  fi
+}
+if [ -z "${ROOT}" ]; then install_smartdns; else log "skip (--dir): SmartDNS download"; fi
+
 # --- patched Unbound engine: verify or build from pinned source ------------
 verify_engine() {
   TMPDIR="${ROOT}/tmp" bash "${SCRIPT_DIR}/scripts/unbound/verify-engine.sh" "${ROOT}/usr/local"
@@ -250,6 +274,8 @@ install -d -m 0755 "${ROOT}/var/log"
 [ -e "${ROOT}/var/log/yasuradns-queries.log" ] || owned_install unbound "${YASURADNS_GROUP}" -m 0640 /dev/null "${ROOT}/var/log/yasuradns-queries.log"
 install -m 0644 "${SCRIPT_DIR}/systemd/yasuradns-tproxy-routing.service" \
   "${ROOT}/etc/systemd/system/yasuradns-tproxy-routing.service"
+install -m 0644 "${SCRIPT_DIR}/systemd/yasuradns-smartdns.service" \
+  "${ROOT}/etc/systemd/system/yasuradns-smartdns.service"
 # The TProxy routing oneshot is enabled/disabled by the helper together with
 # the TProxy state; installation only places the unit file.
 

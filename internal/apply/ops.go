@@ -214,6 +214,18 @@ func (s *Service) applySNMP(ctx context.Context, enabled bool) (string, error) {
 	return out.Detail, nil
 }
 
+// applySmartDNS reuses the SNMP message shapes: an on/off switch and a detail line.
+func (s *Service) applySmartDNS(ctx context.Context, enabled bool) (string, error) {
+	var out snmpResult
+	if err := s.callOp(ctx, "smartdns.apply", snmpApplyInput{Enabled: enabled}, &out, "smartdns_apply_failed"); err != nil {
+		return "", err
+	}
+	if !out.OK {
+		return "", &Error{Code: "smartdns_apply_failed", Detail: "SmartDNS tidak dapat diverifikasi"}
+	}
+	return out.Detail, nil
+}
+
 func (s *Service) rollbackKernel(ctx context.Context, req Request, nftNeeded, tproxyChanged, snmpChanged bool) {
 	if s.opts.Ops == nil {
 		return

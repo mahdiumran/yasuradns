@@ -12,6 +12,8 @@ var boolKeys = []string{
 	"dnssec", "safesearch", "do_ip6", "refuse_any", "tproxy_enabled",
 	"extended_statistics", "query_streaming_enabled", "snmp_enabled",
 	"val_permissive_mode", "local_root_zones",
+	"smartdns_enabled", "smartdns_dualstack", "smartdns_prefetch", "smartdns_serve_expired",
+	"smartdns_cache_persist", "smartdns_block_https",
 }
 
 var cacheDirectives = []struct {

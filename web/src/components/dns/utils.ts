@@ -146,7 +146,7 @@ export type ParsedUpstream =
   | { ok: true; addr: string; tls: boolean; key: string }
   | { ok: false; error: string };
 
-const UPSTREAM_HINT = "Gunakan IP, ip#port, ip@port, atau tls://ip[:port]";
+const UPSTREAM_HINT = "Gunakan ip, ip:port, atau tls://ip:port (contoh: 1.1.1.1:53)";
 
 export function parseUpstream(raw: string): ParsedUpstream {
   const value = raw.trim();
@@ -197,11 +197,12 @@ export function parseUpstream(raw: string): ParsedUpstream {
     }
   }
 
-  const v4Port = /^([0-9.]+):(\d+)$/.exec(value);
-  if (v4Port) {
-    if (isIPAddress(v4Port[1]) !== 4) return { ok: false, error: `Alamat IP tidak valid. ${UPSTREAM_HINT}` };
-    if (!validPort(v4Port[2])) return { ok: false, error: "Port tidak valid (1–65535)" };
-    const addr = `${v4Port[1]}@${v4Port[2]}`;
+  const withPort = /^([0-9.]+|\[[^\]]+\]):(\d+)$/.exec(value);
+  if (withPort) {
+    const host = withPort[1].replace(/^\[|\]$/g, "");
+    if (isIPAddress(host) === 0) return { ok: false, error: `Alamat IP tidak valid. ${UPSTREAM_HINT}` };
+    if (!validPort(withPort[2])) return { ok: false, error: "Port tidak valid (1–65535)" };
+    const addr = `${host}@${withPort[2]}`;
     return { ok: true, addr, tls: false, key: addr };
   }
 
@@ -217,11 +218,11 @@ export function parseResolverAddr(raw: string): ParsedResolverAddr {
   const value = raw.trim();
   if (!value) return { ok: false, error: "Alamat resolver wajib diisi" };
   if (/^tls:\/\//i.test(value)) {
-    return { ok: false, error: "Resolver induk hanya mendukung IP, IP#port, atau IP@port" };
+    return { ok: false, error: "Resolver induk hanya mendukung ip atau ip:port" };
   }
   const parsed = parseUpstream(value);
   if (!parsed.ok) {
-    return { ok: false, error: "Gunakan IP, IP#port, atau IP@port" };
+    return { ok: false, error: "Gunakan ip atau ip:port (contoh: 1.1.1.1:53)" };
   }
   const key = parsed.addr.includes("@") ? parsed.addr : `${parsed.addr}@53`;
   return { ok: true, addr: value, key };

@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"strings"
+	"time"
 
 	"yasuradns/internal/auth"
 	"yasuradns/internal/configstate"
@@ -15,8 +17,11 @@ import (
 	"yasuradns/internal/render"
 )
 
-var optionKeys = []string{"dnssec", "safesearch", "do_ip6", "refuse_any", "query_streaming_enabled", "extended_statistics", "tproxy_enabled", "snmp_enabled", "val_permissive_mode", "local_root_zones", "cache_msg", "cache_rrset", "cache_key", "cache_neg", "cache_infra", "bloomfilter_size", "bloomfilter_interval", "bloomfilter_threshold", "bloomfilter_ratelimit"}
-var boolOptions = map[string]bool{"dnssec": true, "safesearch": true, "do_ip6": true, "refuse_any": true, "query_streaming_enabled": true, "extended_statistics": true, "tproxy_enabled": true, "snmp_enabled": true, "val_permissive_mode": true, "local_root_zones": true}
+var optionKeys = []string{"dnssec", "safesearch", "do_ip6", "refuse_any", "query_streaming_enabled", "extended_statistics", "tproxy_enabled", "snmp_enabled", "val_permissive_mode", "local_root_zones", "cache_msg", "cache_rrset", "cache_key", "cache_neg", "cache_infra", "bloomfilter_size", "bloomfilter_interval", "bloomfilter_threshold", "bloomfilter_ratelimit",
+	"smartdns_enabled", "smartdns_mode", "smartdns_domains", "smartdns_servers", "smartdns_speed_check", "smartdns_response_mode", "smartdns_dualstack", "smartdns_prefetch", "smartdns_serve_expired", "smartdns_cache_size", "smartdns_max_ips", "smartdns_ttl_min", "smartdns_ttl_max", "smartdns_ecs",
+	"smartdns_ttl_reply_max", "smartdns_expired_ttl", "smartdns_expired_reply_ttl", "smartdns_cache_persist", "smartdns_block_https", "smartdns_extra"}
+var boolOptions = map[string]bool{"dnssec": true, "safesearch": true, "do_ip6": true, "refuse_any": true, "query_streaming_enabled": true, "extended_statistics": true, "tproxy_enabled": true, "snmp_enabled": true, "val_permissive_mode": true, "local_root_zones": true,
+	"smartdns_enabled": true, "smartdns_dualstack": true, "smartdns_prefetch": true, "smartdns_serve_expired": true, "smartdns_cache_persist": true, "smartdns_block_https": true}
 
 type optionsView struct {
 	Options              map[string]string `json:"options"`
@@ -30,6 +35,7 @@ type optionsView struct {
 	BloomfilterSupported bool              `json:"bloomfilter_supported"`
 	SafeSearchSupported  bool              `json:"safesearch_supported"`
 	ModuleConfig         string            `json:"module_config"`
+	SmartDNSRunning      bool              `json:"smartdns_running"`
 }
 
 func (s *Server) safeSearchOK() bool {
@@ -38,10 +44,24 @@ func (s *Server) safeSearchOK() bool {
 	}
 	return render.SafeSearchSupported()
 }
+func smartDNSRunning() bool {
+	c, err := net.DialTimeout("tcp", render.SmartDNSAddr, 300*time.Millisecond)
+	if err != nil {
+		return false
+	}
+	_ = c.Close()
+	return true
+}
+
 func (s *Server) optionsData(ctx context.Context, st configstate.State, rev int64) optionsView {
 	opts := map[string]string{}
+	defaults := configstate.Defaults().Settings
 	for _, k := range optionKeys {
-		opts[k] = st.Settings[k]
+		v, ok := st.Settings[k]
+		if !ok {
+			v = defaults[k] // a database older than this key
+		}
+		opts[k] = v
 	}
 	secret := st.Settings["snmp_community"]
 	mask := ""
@@ -92,7 +112,7 @@ func (s *Server) optionsData(ctx context.Context, st configstate.State, rev int6
 	if i := strings.Index(module, "module-config:"); i >= 0 {
 		module = module[i:]
 	}
-	return optionsView{Options: opts, DraftRevision: rev, SNMPCommunity: mask, SNMPCommunityMasked: mask, SNMPCommunitySet: secret != "", Engine: map[string]any{"supported": supported, "version": version, "filter_database": filter, "bloomfilter": bloom, "details": details}, SafeSearch: map[string]any{"supported": safe, "reason": map[bool]string{true: "", false: "SafeSearch RPZ tidak tersedia"}[safe]}, Bloomfilter: map[string]any{"supported": bloom, "memory_bytes": bytes, "memory_estimate_bytes": estimate, "memory_warning": warning, "defaults": map[string]string{"bloomfilter_size": "256m", "bloomfilter_interval": "86400", "bloomfilter_threshold": "200", "bloomfilter_ratelimit": "1000"}}, BloomfilterSupported: bloom, SafeSearchSupported: safe, ModuleConfig: module}
+	return optionsView{Options: opts, DraftRevision: rev, SNMPCommunity: mask, SNMPCommunityMasked: mask, SNMPCommunitySet: secret != "", Engine: map[string]any{"supported": supported, "version": version, "filter_database": filter, "bloomfilter": bloom, "details": details}, SafeSearch: map[string]any{"supported": safe, "reason": map[bool]string{true: "", false: "SafeSearch RPZ tidak tersedia"}[safe]}, Bloomfilter: map[string]any{"supported": bloom, "memory_bytes": bytes, "memory_estimate_bytes": estimate, "memory_warning": warning, "defaults": map[string]string{"bloomfilter_size": "256m", "bloomfilter_interval": "86400", "bloomfilter_threshold": "200", "bloomfilter_ratelimit": "1000"}}, BloomfilterSupported: bloom, SafeSearchSupported: safe, ModuleConfig: module, SmartDNSRunning: smartDNSRunning()}
 }
 func (s *Server) handleGetOptions(w http.ResponseWriter, r *http.Request, _ auth.Session) {
 	st, e := configstate.Load(r.Context(), s.DB)

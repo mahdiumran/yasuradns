@@ -375,6 +375,14 @@ func (s *server) handle(parent context.Context, conn net.Conn) {
 		}
 		res, err := s.snmpApply(ctx, in)
 		s.respond(conn, res, err)
+	case OpSmartDNSApply:
+		var in SmartDNSApplyInput
+		if err := decodeIn(req.In, &in); err != nil {
+			s.respond(conn, nil, err)
+			return
+		}
+		res, err := s.smartDNSApply(ctx, in)
+		s.respond(conn, res, err)
 	case OpFail2banStatus:
 		var in Fail2banStatusInput
 		if err := decodeIn(req.In, &in); err != nil {
@@ -432,7 +440,7 @@ func isKnownOp(op string) bool {
 	case OpDriftCheck, OpEngineSupport, OpBlocklistUpd, OpCDBValidate, OpCDBSwap, OpCDBRollback,
 		OpUnboundLookup, OpUnboundZones, OpUnboundZoneRem, OpNftApply, OpNftVerify,
 		OpTProxyApply, OpTProxyVerify, OpTProxyCleanup, OpTProxyRoutes, OpTProxyRouteVer,
-		OpTProxyRoutesCleanup, OpSNMPApply,
+		OpTProxyRoutesCleanup, OpSNMPApply, OpSmartDNSApply,
 		OpFail2banStatus, OpFail2banUnban, OpFail2banConf, OpPortValidate, OpPortApplyWeb,
 		OpPortApplySSH, OpMaintReset, OpImportScan, OpImportApply,
 		OpBackupCreate, OpBackupRestore:

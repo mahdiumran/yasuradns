@@ -81,6 +81,39 @@ superuser dapat menerapkan ulang versi lama dari sana.
   menjadi sekitar 512 MB). Zona manual dapat disunting; zona yang terdeteksi
   otomatis hanya dapat dihapus.
 
+### SmartDNS
+
+SmartDNS mengukur kecepatan setiap alamat IP jawaban dari server ini, lalu
+memilih yang tercepat. Nonaktif secara bawaan.
+
+1. Buka **Opsi**, kartu **SmartDNS**, lalu nyalakan sakelarnya.
+2. Pilih pemakaiannya:
+   - **Domain tertentu saja** (disarankan): isi domainnya, misalnya
+     `tiktok.com`, `tiktokv.com`, dan `tiktokcdn.com`. Subdomain ikut otomatis.
+   - **Semua domain**: SmartDNS menjadi resolver utama. Validasi DNSSEC mati
+     selama mode ini aktif, dan menu **Resolver** harus kosong.
+3. Isi server upstream dengan format `ip:port`, misalnya `1.1.1.1:53`. Bisa juga
+   `tls://9.9.9.9:853#dns.quad9.net` atau `https://dns.google/dns-query`. Baris
+   `server` dan `server-tls` dari berkas `smartdns.conf` bisa ditempel langsung.
+4. Tekan **Cek upstream** untuk melihat server mana yang bisa dijangkau dan
+   latensinya. Cek ini juga jalan sendiri saat halaman dibuka. Server `quic://`
+   belum bisa dicek dari panel.
+5. Tekan **Simpan SmartDNS**, lalu **Terapkan**.
+
+Yang perlu diketahui:
+
+- Blocklist, whitelist, Lamanlabuh, dan SafeSearch tetap berlaku.
+- Domain yang sama tidak boleh ada di SmartDNS dan di menu **Forwarder**.
+- SmartDNS memilih alamat IP tujuan, bukan jalur internetnya. Hasil ukurnya
+  berlaku dari server DNS, jadi paling berguna bila server dan pelanggan memakai
+  jalur internet yang sama.
+- **Konfigurasi tambahan** menerima aturan jawaban dari `smartdns.conf` lama,
+  misalnya `ip-alias`, `ip-rules`, `cname`, dan `domain-rules`. Berkas daftar yang
+  dirujuknya harus disalin dulu ke `/etc/smartdns/` di server.
+- **IP tercepat** menunggu semua hasil ukur sehingga query pertama lebih lama;
+  **Seimbang** cocok untuk kebanyakan jaringan.
+- Bila SmartDNS mati, server kembali mencari jawaban sendiri.
+
 ## Pemantauan
 
 - **Dashboard**: status Unbound, query per detik, jumlah diblokir, isi blocklist,
@@ -123,6 +156,11 @@ konfigurasi**.
 
 Pembaruan ditolak selama ada proses lain yang berjalan. Bila versi baru tidak
 sehat, versi lama beserta datanya dipulihkan otomatis dan penyebabnya ditampilkan.
+
+Bila tertulis "Build ini tidak berasal dari rilis GitHub", panel dipasang dari git
+clone dan tombolnya nonaktif. Minta administrator server memasang paket rilis
+sekali; akun, konfigurasi, dan data tidak hilang. Sesudah itu pembaruan cukup dari
+halaman ini.
 
 ## Pengguna dan peran
 

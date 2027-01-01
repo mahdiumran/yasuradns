@@ -257,7 +257,11 @@ func (s *Service) Apply(ctx context.Context, req Request, emit func(Step)) (Resu
 	firstACL := s.opts.Ops != nil && !strings.HasPrefix(string(snapshots[req.Paths.ClientSet4()].data), render.Header)
 	nftNeeded := s.opts.Ops != nil && (clientsChanged || tproxyChanged || firstACL)
 	snmpChanged := s.opts.Ops != nil && (settingChanged(req.PreviousState.Settings, req.State.Settings, "snmp_enabled") || settingChanged(req.PreviousState.Settings, req.State.Settings, "snmp_community"))
-	kernelStarted := false
+	smartEnabled := boolSetting(req.State.Settings, "smartdns_enabled")
+	prevSmart := boolSetting(req.PreviousState.Settings, "smartdns_enabled")
+	smartConf := req.Paths.SmartDNSConf()
+	smartChanged := s.opts.Ops != nil && (smartEnabled != prevSmart || smartEnabled && !bytes.Equal(snapshots[smartConf].data, prodFiles[smartConf]))
+	kernelStarted, smartStarted := false, false
 
 	rollback := func() {
 		for _, p := range prodKeys {
@@ -267,6 +271,9 @@ func (s *Service) Apply(ctx context.Context, req Request, emit func(Step)) (Resu
 			} else {
 				_ = s.env.Remove(p)
 			}
+		}
+		if smartStarted {
+			_, _ = s.applySmartDNS(ctx, prevSmart)
 		}
 		_, _ = s.activate(ctx, activation)
 		if kernelStarted {
@@ -292,6 +299,26 @@ func (s *Service) Apply(ctx context.Context, req Request, emit func(Step)) (Resu
 	}
 	emitStep("write", "ok", fmt.Sprintf("%d file", len(prodKeys)), writeStart, nil)
 
+	// SmartDNS runs before Unbound starts to use it and stops after Unbound let go.
+	smartStep := func() error {
+		smartStarted = true
+		start := time.Now()
+		detail, err := s.applySmartDNS(ctx, smartEnabled)
+		if err != nil {
+			emitStep("smartdns", "error", "", start, err)
+			rollback()
+			res.Health = "failed"
+			return err
+		}
+		emitStep("smartdns", "ok", detail, start, nil)
+		return nil
+	}
+	if smartChanged && smartEnabled {
+		if err := smartStep(); err != nil {
+			return res, err
+		}
+	}
+
 	// activation
 	start = time.Now()
 	if out, err := s.activate(ctx, activation); err != nil {
@@ -301,6 +328,12 @@ func (s *Service) Apply(ctx context.Context, req Request, emit func(Step)) (Resu
 		return res, coded("activation_failed", "aktivasi Unbound gagal: "+err.Error())
 	}
 	emitStep("activate", "ok", activation.Kind, start, nil)
+
+	if smartChanged && !smartEnabled {
+		if err := smartStep(); err != nil {
+			return res, err
+		}
+	}
 
 	// Privileged kernel/service state follows the Unbound config activation:
 	// nftables ACL/TProxy rules, policy-routing table 100 and SNMP. Every

@@ -11,6 +11,7 @@ oleh proyek ini. Panduan memakai panel ada di `docs/panduan.md`, yang tampil di 
 |---|---|---|
 | `yasuradns-helper.service` | root | Helper operasi bertipe dengan hak istimewa di `/run/yasuradns/helper.sock` |
 | `yasuradns.service` | `yasuradns:unbound` | Web API + SPA tertanam di socket `/run/yasuradns-web/web.sock` (di belakang nginx) |
+| `yasuradns-smartdns.service` | sementara (`DynamicUser`) | SmartDNS opsional di `127.0.0.1:6053`; nonaktif sampai dinyalakan di **Opsi** |
 | vhost nginx `/etc/nginx/sites-available/yasuradns` | — | Front end TLS di `:40443` (bawaan) |
 | vhost nginx `/etc/nginx/sites-available/yasuradns-staging` | — | Listener staging di `:40444`, tidak aktif secara bawaan |
 
@@ -134,8 +135,10 @@ menandatangani, dan menerbitkan rilis.
 git tag v2.1.0 && git push origin v2.1.0
 ```
 
-Server harus dipasang pertama kali dari paket rilis; build lokal (`make build`)
-sengaja tidak bisa memperbarui diri dari panel:
+Server harus dipasang pertama kali dari paket rilis. Build dari git clone
+(`git pull && ./install.sh`) atau `make build` sengaja tidak bisa memperbarui diri
+dari panel: nama repo dan nomor versi hanya ditanam saat rilis dibuat. Server yang
+sudah berjalan dari git clone boleh langsung ditimpa dengan paket rilis:
 
 ```sh
 tar -xzf yasuradns-v2.1.0-linux-amd64.tar.gz && sudo ./yasuradns/install.sh
@@ -282,6 +285,24 @@ rule/route di atas sebelum mengubah status secara manual; sebisa mungkin
 terapkan ulang lewat panel agar kepemilikan tetap benar. Menonaktifkan TProxy
 membersihkan tabel nft terkelola dan entri policy routing milik yasuradns, lalu
 memverifikasi bahwa semuanya sudah hilang.
+
+## SmartDNS
+
+`install.sh` mengunduh biner resmi SmartDNS dengan versi dan checksum terkunci ke
+`/usr/local/sbin/yasuradns-smartdns`. Bila unduhan gagal, instalasi tetap
+selesai; jalankan `install.sh` lagi sebelum menyalakan fiturnya. Panel menulis
+`/etc/yasuradns-smartdns.conf` dan menyalakan unitnya saat Apply.
+
+Unbound tetap di depan dan meneruskan domain terpilih ke `127.0.0.1:6053` lewat
+TCP dengan `forward-first`, sehingga ia mencari sendiri saat SmartDNS mati.
+Jawaban SmartDNS tidak membawa tanda tangan DNSSEC, maka domain terpilih diberi
+`domain-insecure`, dan mode semua domain melepas modul `validator`.
+
+```bash
+systemctl status yasuradns-smartdns
+journalctl -u yasuradns-smartdns -n 50
+dig @127.0.0.1 -p 6053 www.tiktok.com   # langsung ke SmartDNS
+```
 
 ## Opsi dan zona bloomfilter
 
@@ -526,7 +547,7 @@ ulang vhost nginx ke socket ini (vhost lama dicadangkan `.bak.*`); jalankan
   lalu bersihkan firewall buatan panel baru:
 
   ```sh
-  sudo systemctl disable --now yasuradns-metrics.timer yasuradns yasuradns-helper yasuradns-tproxy-routing
+  sudo systemctl disable --now yasuradns-metrics.timer yasuradns yasuradns-helper yasuradns-tproxy-routing yasuradns-smartdns
   sudo tar -xzpf /var/backups/yasuradns/yasuradns-backup-….tar.gz -C / --strip-components=1 files/etc
   sudo nft delete table inet yasuradns_dns
   sudo nft delete table inet mangle                    # hanya bila TProxy aktif

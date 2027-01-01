@@ -40,7 +40,7 @@ func stagedInstall(t *testing.T, checkconfExit string) (root string, run func() 
 		"install.sh", "nginx/yasuradns.conf", "scripts/unbound/verify-engine.sh",
 		"systemd/yasuradns.service", "systemd/yasuradns-helper.service", "systemd/yasuradns-metrics.service",
 		"systemd/yasuradns-update@.service", "docs/runbook.md",
-		"systemd/yasuradns-metrics.timer", "systemd/yasuradns-tproxy-routing.service", "systemd/unbound-yasuradns.conf",
+		"systemd/yasuradns-metrics.timer", "systemd/yasuradns-tproxy-routing.service", "systemd/yasuradns-smartdns.service", "systemd/unbound-yasuradns.conf",
 	} {
 		writeFile(t, filepath.Join(src, f), repoFile(t, f), 0o644)
 	}

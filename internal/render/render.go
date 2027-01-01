@@ -20,6 +20,17 @@ func Render(s configstate.State, p Paths) (map[string][]byte, error) {
 		}
 	}
 	out := map[string][]byte{}
+	smart, err := renderSmartDNS(s)
+	if err != nil {
+		return nil, err
+	}
+	out[p.SmartDNSConf()] = []byte(smart.conf)
+	baseline := unboundBaseline
+	if smartDNSEnabled(s) {
+		// SmartDNS listens on loopback, which Unbound refuses to query by default.
+		baseline = strings.Replace(baseline, "    do-not-query-address: 127.0.0.0/8\n", "", 1)
+		baseline = strings.Replace(baseline, "do-not-query-localhost: yes", "do-not-query-localhost: no", 1)
+	}
 	var ub strings.Builder
 	ub.WriteString(Header)
 	ub.WriteString("server:\n")
@@ -28,8 +39,9 @@ func Render(s configstate.State, p Paths) (map[string][]byte, error) {
 	ub.WriteString("    chroot: \"\"\n")
 	ub.WriteString("    pidfile: \"/run/unbound.pid\"\n")
 	ub.WriteString("    filter-database: \"" + p.join("/etc/unbound/db/blacklist.db") + "\"\n")
-	ub.WriteString(unboundBaseline)
-	if settingBool(s.Settings, "dnssec", true) {
+	ub.WriteString(baseline)
+	ub.WriteString(smart.insecure)
+	if dnssecEnabled(s) {
 		ub.WriteString("    auto-trust-anchor-file: \"/var/lib/unbound/root.key\"\n")
 	}
 	options, err := RenderOptions(s)
@@ -76,7 +88,7 @@ func Render(s configstate.State, p Paths) (map[string][]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	out[p.ForwarderConf()] = forwarders
+	out[p.ForwarderConf()] = append(forwarders, smart.forward...)
 	resolvers, err := RenderResolvers(s.ParentResolvers)
 	if err != nil {
 		return nil, err
@@ -246,7 +258,7 @@ func renderLamanlabuh(s configstate.State) []byte {
 }
 
 func ModuleConfig(s configstate.State) []byte {
-	dnssec := settingBool(s.Settings, "dnssec", true)
+	dnssec := dnssecEnabled(s)
 	safe := settingBool(s.Settings, "safesearch", false)
 	mods := ""
 	if safe {

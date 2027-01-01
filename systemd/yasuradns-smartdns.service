@@ -1,0 +1,31 @@
+[Unit]
+Description=SmartDNS resolver behind Unbound (YasuraDNS, optional)
+After=network-online.target
+Wants=network-online.target
+Before=unbound.service
+
+[Service]
+Type=simple
+DynamicUser=yes
+CacheDirectory=yasuradns-smartdns
+ExecStart=/usr/local/sbin/yasuradns-smartdns -f -x -c /etc/yasuradns-smartdns.conf -p -
+# A rejected configuration exits after exec; only an answering port counts as started.
+ExecStartPost=/usr/bin/bash -c 'for i in {1..30}; do (</dev/tcp/127.0.0.1/6053) 2>/dev/null && exit 0; sleep 0.1; done; exit 1'
+Restart=always
+RestartSec=2
+LimitNOFILE=65535
+# Ping speed checks use raw ICMP sockets.
+AmbientCapabilities=CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_RAW
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target

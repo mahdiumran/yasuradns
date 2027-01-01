@@ -26,6 +26,7 @@ func DefaultPaths() []string {
 		"/usr/local/sbin/yasuradns",
 		units + "yasuradns.service", units + "yasuradns-helper.service", units + "yasuradns-update@.service",
 		units + "yasuradns-metrics.service", units + "yasuradns-metrics.timer", units + "yasuradns-tproxy-routing.service",
+		units + "yasuradns-smartdns.service", "/usr/local/sbin/yasuradns-smartdns",
 		units + "unbound.service.d/10-yasuradns.conf",
 		"/etc/nginx/sites-available/yasuradns", "/etc/nginx/sites-available/yasuradns-staging",
 	}

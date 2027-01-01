@@ -22,7 +22,7 @@ var restartKeys = []string{
 	"bloomfilter_size", "bloomfilter_interval",
 	"bloomfilter_threshold", "bloomfilter_ratelimit", "extended_statistics",
 	"query_streaming_enabled", "snmp_community", "snmp_enabled",
-	"hosts", "host_entries",
+	"hosts", "host_entries", "smartdns_enabled", "smartdns_mode",
 }
 
 var restartPrefixes = []string{"cache_", "bloomfilter_", "snmp_"}

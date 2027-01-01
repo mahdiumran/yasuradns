@@ -47,7 +47,7 @@ func DefaultPaths() []string {
 		"/var/www/manage", "/var/lib/trustng-auth", "/etc/unbound", "/var/lib/yasuradns", "/etc/yasuradns",
 		"/etc/nginx/sites-available/yasuradns", "/etc/nginx/sites-available/trustng",
 		"/etc/nginx/sites-enabled/yasuradns", "/etc/nginx/sites-enabled/trustng",
-		"/etc/client_set", "/etc/client6_set", "/etc/tproxy.conf", "/etc/snmp/snmpd.conf",
+		"/etc/client_set", "/etc/client6_set", "/etc/tproxy.conf", "/etc/snmp/snmpd.conf", "/etc/yasuradns-smartdns.conf",
 	}
 }
 

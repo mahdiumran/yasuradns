@@ -37,6 +37,8 @@ sendiri.
   SafeSearch, halaman Lamanlabuh, dan pengecekan domain (Trust DB dan Inspector).
 - **DNS:** forwarder, parent resolver, hosts, DNSSEC, cache, bloomfilter, zona root
   lokal, dan TProxy.
+- **SmartDNS (opsional):** pilih IP tercepat untuk domain tertentu, misalnya TikTok,
+  atau untuk semua domain.
 - **Akses:** hanya CIDR klien terdaftar yang dilayani (nftables); peran superuser,
   NOC, dan viewer; 2FA TOTP; fail2ban untuk SSH.
 - **Perubahan aman:** semua suntingan masuk draft, bisa ditinjau, divalidasi, lalu
@@ -66,7 +68,28 @@ Setelah itu:
    setelah penerapan pertama. Selama **Clients** kosong, hanya server itu sendiri yang
    dilayani.
 
-Memperbarui: `git pull && sudo ./install.sh`. Akun, konfigurasi, dan data dipertahankan.
+### Memperbarui
+
+Akun, konfigurasi, dan data dipertahankan pada kedua cara. Pilih salah satu:
+
+| Dipasang dari | Cara memperbarui |
+|---|---|
+| Git clone | `git pull && sudo ./install.sh` di folder clone. Tombol **Perbarui** di panel nonaktif. |
+| Paket rilis | **Maintenance → Pembaruan panel → Perbarui**. Versi lama dipulihkan otomatis bila gagal. |
+
+Untuk memakai tombol, pasang paket rilis sekali. Server yang sudah berjalan dari
+git clone boleh langsung ditimpa. Ganti `2.0.2` dengan versi terbaru di halaman
+[Releases](https://github.com/mahdiumran/yasuradns/releases):
+
+```sh
+V=2.0.2
+mkdir -p ~/rilis && cd ~/rilis
+curl -fLO https://github.com/mahdiumran/yasuradns/releases/download/v$V/yasuradns-v$V-linux-amd64.tar.gz
+tar -xzf yasuradns-v$V-linux-amd64.tar.gz && sudo ./yasuradns/install.sh
+```
+
+Setelah itu jangan jalankan `install.sh` dari git clone lagi di server tersebut,
+karena tombolnya akan nonaktif kembali.
 
 Bila server masih menjalankan panel lama (`/var/www/manage`), installer tidak mengaktifkan
 vhost dan tidak membuat akun; ikuti bagian Cutover di [runbook](docs/runbook.md#cutover).
@@ -198,5 +221,6 @@ memakan satu penulisan disk per query dan file lognya dibatasi 32 MiB. Lihat bag
 
 YasuraDNS dirilis dengan [lisensi MIT](LICENSE). Patch Unbound di `patches/` mengikuti
 lisensi aslinya (BSD 3-Clause dan lainnya); lihat [`patches/LICENSE`](patches/LICENSE).
+SmartDNS (GPLv3) tidak ikut dipaketkan; `install.sh` mengunduhnya dari rilis resminya.
 Bloomfilter berasal dari
 [hdais/unbound-bloomfilter](https://github.com/hdais/unbound-bloomfilter).

@@ -204,6 +204,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/config/versions/{id}/apply", s.protectedMutationPermission(authz.PermRollbackImport, s.handleApplyVersion))
 	mux.HandleFunc("GET /api/options", s.protected(s.handleGetOptions))
 	mux.HandleFunc("PUT /api/options", s.protectedMutation(s.handlePutOptions))
+	mux.HandleFunc("POST /api/smartdns/test", s.protectedMutation(s.handleTestSmartDNS))
 	mux.HandleFunc("GET /api/tproxy/status", s.protected(s.handleTProxyStatus))
 	mux.HandleFunc("GET /api/bloomfilter/zones", s.protected(s.handleGetBloomfilterZones))
 	mux.HandleFunc("POST /api/bloomfilter/zones", s.protectedMutation(s.handleCreateBloomfilterZone))

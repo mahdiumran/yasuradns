@@ -66,7 +66,7 @@ func TestResolversPutValidationCanonicalization(t *testing.T) {
 		t.Fatalf("PUT: status=%d env=%v", status, env)
 	}
 	rows := env["data"].(map[string]any)["resolvers"].([]any)
-	if len(rows) != 2 || rows[0].(map[string]any)["addr"] != "1.1.1.1@5353" || rows[1].(map[string]any)["addr"] != "2001:db8::1" {
+	if len(rows) != 2 || rows[0].(map[string]any)["addr"] != "1.1.1.1:5353" || rows[1].(map[string]any)["addr"] != "2001:db8::1" {
 		t.Fatalf("resolvers=%v", rows)
 	}
 	status, env = e.do(t, http.MethodPut, "/api/resolvers", map[string]any{"resolvers": []map[string]any{{"addr": "1.1.1.1"}, {"addr": "1.1.1.1@53"}}}, map[string]string{"X-Draft-Revision": "1"})

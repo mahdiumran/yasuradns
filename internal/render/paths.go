@@ -31,13 +31,16 @@ func (p Paths) HostsConf() string          { return p.join("/etc/unbound/hosts.c
 func (p Paths) RPZConf() string            { return p.join("/etc/unbound/rpz.conf") }
 func (p Paths) SafeSearchZone() string     { return p.join("/etc/unbound/rpz.safesearch") }
 func (p Paths) BloomfilterConf() string    { return p.join("/etc/unbound/bloomfilter.conf") }
-func (p Paths) SNMPConf() string           { return p.join("/etc/snmp/snmpd.conf") }
-func (p Paths) ClientSet4() string         { return p.join("/etc/client_set") }
-func (p Paths) ClientSet6() string         { return p.join("/etc/client6_set") }
-func (p Paths) TProxyConf() string         { return p.join("/etc/tproxy.conf") }
-func (p Paths) Fail2banLocal() string      { return p.join("/etc/fail2ban/jail.d/yasuradns.local") }
-func (p Paths) NginxVhost() string         { return p.join("/etc/nginx/sites-available/yasuradns") }
-func (p Paths) SSHPortDropin() string      { return p.join("/etc/ssh/sshd_config.d/yasuradns-port.conf") }
+
+// SmartDNSConf is outside /etc/yasuradns, which only the helper group may enter.
+func (p Paths) SmartDNSConf() string  { return p.join("/etc/yasuradns-smartdns.conf") }
+func (p Paths) SNMPConf() string      { return p.join("/etc/snmp/snmpd.conf") }
+func (p Paths) ClientSet4() string    { return p.join("/etc/client_set") }
+func (p Paths) ClientSet6() string    { return p.join("/etc/client6_set") }
+func (p Paths) TProxyConf() string    { return p.join("/etc/tproxy.conf") }
+func (p Paths) Fail2banLocal() string { return p.join("/etc/fail2ban/jail.d/yasuradns.local") }
+func (p Paths) NginxVhost() string    { return p.join("/etc/nginx/sites-available/yasuradns") }
+func (p Paths) SSHPortDropin() string { return p.join("/etc/ssh/sshd_config.d/yasuradns-port.conf") }
 
 // QueryLog is the Unbound query log written when query_streaming_enabled=yes.
 func (p Paths) QueryLog() string { return p.join("/var/log/yasuradns-queries.log") }

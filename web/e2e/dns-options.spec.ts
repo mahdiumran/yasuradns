@@ -78,6 +78,19 @@ test("Opsi reports TProxy status and toggling it adds a pending change", async (
   await expect(page.getByTestId("pending-count")).not.toHaveText("0");
 });
 
+test("Opsi SmartDNS explains a missing domain, then saves the draft", async ({ page }) => {
+  await signIn(page);
+  await page.getByRole("switch", { name: "Aktifkan SmartDNS" }).click();
+  await page.getByRole("button", { name: "Simpan SmartDNS" }).click();
+  await expect(page.getByRole("alert")).toContainText("SmartDNS: isi minimal satu domain");
+  await page.getByLabel("Domain (satu per baris)").fill("tiktok.com");
+  await page.getByRole("button", { name: "Simpan SmartDNS" }).click();
+  await expect(page.getByRole("button", { name: "Simpan SmartDNS" })).toBeDisabled();
+  await page.reload();
+  await expect(page.getByLabel("Domain (satu per baris)")).toHaveValue("tiktok.com");
+  await expect(page.getByLabel("Server upstream (satu per baris)")).toHaveValue("1.1.1.1:53\n8.8.8.8:53");
+});
+
 test("viewer can inspect Opsi but cannot mutate settings or zones", async ({ page }) => {
   test.skip(true, "E2E dev fixture provisions only the admin account; viewer credentials are unavailable.");
 

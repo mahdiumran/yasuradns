@@ -37,6 +37,9 @@ describe("DNS validation helpers", () => {
   it("detects overlapping CIDRs and parses supported upstream forms", () => {
     expect(cidrOverlaps(parseCIDR("10.0.0.0/8")!, parseCIDR("10.2.0.0/16")!)).toBe(true);
     expect(parseUpstream("1.1.1.1#853").ok).toBe(true);
+    expect(parseUpstream("1.1.1.1:53")).toMatchObject({ ok: true, addr: "1.1.1.1@53" });
+    expect(parseUpstream("[2001:db8::1]:53")).toMatchObject({ ok: true, addr: "2001:db8::1@53" });
+    expect(parseUpstream("[1.1.1.1:53").ok).toBe(false);
     expect(parseUpstream("tls://9.9.9.9:853").ok).toBe(true);
     expect(parseUpstream("not-an-ip").ok).toBe(false);
     expect(parseResolverAddr("8.8.8.8@53").ok).toBe(true);

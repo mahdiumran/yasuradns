@@ -39,6 +39,7 @@ const (
 	OpTProxyRouteVer      = "tproxy.routes.verify"
 	OpTProxyRoutesCleanup = "tproxy.routes.cleanup"
 	OpSNMPApply           = "snmp.apply"
+	OpSmartDNSApply       = "smartdns.apply"
 	OpFail2banStatus      = "fail2ban.status"
 	OpFail2banUnban       = "fail2ban.unban"
 	OpFail2banConf        = "fail2ban.apply_config"

@@ -84,7 +84,7 @@ func (u forwarderUpstream) canonical() string {
 	if !u.HasPort {
 		return u.Host
 	}
-	return u.Host + "@" + u.Port
+	return net.JoinHostPort(u.Host, u.Port)
 }
 
 func (u forwarderUpstream) key() string {
@@ -234,6 +234,12 @@ func (s *Server) listForwarders(ctx context.Context) ([]configstate.ForwarderZon
 		_ = json.Unmarshal([]byte(z.UpstreamsJSON), &z.Upstreams)
 		if z.Upstreams == nil {
 			z.Upstreams = []string{}
+		}
+		// Rows saved by older versions use ip@port; show them as ip:port.
+		for i, raw := range z.Upstreams {
+			if u, err := parseForwarderUpstream(raw); err == nil {
+				z.Upstreams[i] = u.canonical()
+			}
 		}
 		out = append(out, z)
 	}
@@ -538,7 +544,7 @@ func (p parentResolverSpec) canonical() string {
 	if !p.HasPort {
 		return p.Host
 	}
-	return p.Host + "@" + p.Port
+	return net.JoinHostPort(p.Host, p.Port)
 }
 
 func (p parentResolverSpec) key() string {
@@ -622,6 +628,9 @@ func (s *Server) listResolvers(ctx context.Context) ([]configstate.ParentResolve
 		var x configstate.ParentResolver
 		if err := rows.Scan(&x.ID, &x.Addr, &x.Sort); err != nil {
 			return nil, err
+		}
+		if p, err := parseParentResolverAddr(x.Addr); err == nil {
+			x.Addr = p.canonical()
 		}
 		out = append(out, x)
 	}

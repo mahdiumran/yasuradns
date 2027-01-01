@@ -105,6 +105,11 @@ func (d DirectCaller) Call(ctx context.Context, op string, in, out any) error {
 		if err = decodeIn(raw, &x); err == nil {
 			result, err = s.snmpApply(ctx, x)
 		}
+	case OpSmartDNSApply:
+		var x SmartDNSApplyInput
+		if err = decodeIn(raw, &x); err == nil {
+			result, err = s.smartDNSApply(ctx, x)
+		}
 	case OpFail2banStatus:
 		var x Fail2banStatusInput
 		if err = decodeIn(raw, &x); err == nil {
