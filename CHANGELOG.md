@@ -3,6 +3,12 @@
 Perubahan penting YasuraDNS per versi. Nomor versi mengikuti tag rilis `vX.Y.Z`;
 bagian versi yang sama tampil sebagai catatan rilis di GitHub dan di panel.
 
+## [3.0.1] - 2027-01-02
+
+### Diubah
+- Forwarder menampilkan domain yang ditangani SmartDNS sebagai baris terkunci.
+- Menambahkan domain itu lagi di Forwarder langsung ditolak dengan penjelasan.
+
 ## [3.0.0] - 2027-01-02
 
 ### Perlu diperhatikan sebelum update
@@ -47,6 +53,7 @@ bagian versi yang sama tampil sebagai catatan rilis di GitHub dan di panel.
 ### Diperbaiki
 - Pemasangan di server dengan nama host lebih dari 64 karakter.
 
+[3.0.1]: https://github.com/mahdiumran/yasuradns/compare/v3.0.0...v3.0.1
 [3.0.0]: https://github.com/mahdiumran/yasuradns/compare/v2.0.2...v3.0.0
 [2.0.2]: https://github.com/mahdiumran/yasuradns/compare/v2.0.1...v2.0.2
 [2.0.1]: https://github.com/mahdiumran/yasuradns/releases/tag/v2.0.1

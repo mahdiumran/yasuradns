@@ -103,7 +103,8 @@ memilih yang tercepat. Nonaktif secara bawaan.
 Yang perlu diketahui:
 
 - Blocklist, whitelist, Lamanlabuh, dan SafeSearch tetap berlaku.
-- Domain yang sama tidak boleh ada di SmartDNS dan di menu **Forwarder**.
+- Domain SmartDNS otomatis diteruskan ke SmartDNS dan tampil terkunci di menu
+  **Forwarder**. Domain yang sama tidak boleh ditambahkan lagi di sana.
 - SmartDNS memilih alamat IP tujuan, bukan jalur internetnya. Hasil ukurnya
   berlaku dari server DNS, jadi paling berguna bila server dan pelanggan memakai
   jalur internet yang sama.

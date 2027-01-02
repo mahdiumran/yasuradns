@@ -8,7 +8,7 @@ import { invalidateConfig, queryKeys, useResolvers, useSaveResolvers } from "../
 import type { ResolversResponse } from "../lib/types";
 import { useAuth } from "../lib/auth";
 import type { OptionsResponse } from "../components/dns/optionsTypes";
-import { isEnabled } from "../components/dns/optionsUtils";
+import { isEnabled, SMARTDNS_ADDR } from "../components/dns/optionsUtils";
 import { parseResolverAddr, previewResolvers } from "../components/dns/utils";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
@@ -18,8 +18,7 @@ import { Spinner } from "../components/ui/spinner";
 import { Table } from "../components/ui/table";
 
 interface ResolverRow { key: string; addr: string; }
-// Same as SmartDNSAddr and the forward-zone written by internal/render/smartdns.go.
-const SMARTDNS_ADDR = "127.0.0.1:6053";
+// Same as the forward-zone written by internal/render/smartdns.go.
 const SMARTDNS_PREVIEW = `forward-zone:\n    name: "."\n    forward-first: yes\n    forward-tcp-upstream: yes\n    forward-addr: "127.0.0.1@6053"`;
 let sequence = 0;
 const rowKey = () => `resolver-${Date.now()}-${++sequence}`;

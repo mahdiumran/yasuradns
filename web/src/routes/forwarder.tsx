@@ -1,11 +1,14 @@
 import { useMemo, useState } from "react";
 import { Info, Pencil, Plus, RefreshCw, Save, Trash2, Waypoints } from "lucide-react";
 import { toast } from "sonner";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { api, ApiError } from "../lib/api";
 import { invalidateConfig, queryKeys, useCreateForwarder, useDeleteForwarder, useForwarders, useTestUpstream, useUpdateForwarder } from "../lib/queries";
 import type { Forwarder, ForwardersResponse, ForwarderTestResult } from "../lib/types";
 import { useAuth } from "../lib/auth";
+import type { OptionsResponse } from "../components/dns/optionsTypes";
+import { SMARTDNS_ADDR, smartDNSZones } from "../components/dns/optionsUtils";
 import { normalizeZoneName, parseUpstream, previewForwarderZone, validateZoneName } from "../components/dns/utils";
 import { Button } from "../components/ui/button";
 import { Badge } from "../components/ui/badge";
@@ -20,6 +23,8 @@ const emptyForm: ForwarderForm = { name: "", upstreamText: "", note: "" };
 export function ForwarderPage() {
   const qc = useQueryClient();
   const query = useForwarders();
+  const options = useQuery({ queryKey: ["dns", "resolver-options"], queryFn: () => api<OptionsResponse>("/api/options"), refetchOnMount: "always" }).data?.options;
+  const viaSmartDNS = useMemo(() => smartDNSZones(options), [options]);
   const create = useCreateForwarder();
   const update = useUpdateForwarder();
   const remove = useDeleteForwarder();
@@ -43,6 +48,7 @@ export function ForwarderPage() {
     if (!upstreams.length) errors.push("Tambahkan minimal satu upstream.");
     const normalized = normalizeZoneName(form.name);
     if (normalized && zones.some((zone) => normalizeZoneName(zone.name) === normalized && zone.id !== editId)) errors.push("Zone duplikat sudah ada.");
+    if (viaSmartDNS.includes(normalized)) errors.push("Zone ini sudah ditangani SmartDNS. Hapus dulu dari menu SmartDNS.");
     const seen = new Set<string>();
     for (const value of upstreams) {
       const parsed = parseUpstream(value);
@@ -51,7 +57,7 @@ export function ForwarderPage() {
       else seen.add(parsed.key);
     }
     return errors;
-  }, [form.name, form.upstreamText, zones, editId]);
+  }, [form.name, form.upstreamText, zones, editId, viaSmartDNS]);
 
   const reload = async () => {
     setReloadBusy(true); setError("");
@@ -130,8 +136,8 @@ export function ForwarderPage() {
           <div className="dns-preview"><div className="dns-preview-title"><strong>Pratinjau konfigurasi</strong><span className="hint">Dihasilkan dari input saat ini</span></div><pre>{preview.length ? preview.join("\n") : "# Lengkapi zone dan upstream yang valid."}</pre></div>
         </CardBody>
       </Card>
-      <Card><CardHeader title="Forwarder yang dikonfigurasi" description={`${zones.length} zone · draft revisi ${revision}${readOnly ? " · hanya baca" : ""}`} /><CardBody className="card-body-flush">
-        {zones.length === 0 ? <div className="empty-state"><p>Belum ada forwarder zone.</p><span className="hint">Tambahkan zone di atas untuk merutekan permintaan DNS tertentu.</span></div> : <Table aria-label="Daftar forwarder"><thead><tr><th>Zone</th><th>Upstream</th><th>Catatan</th><th>Aksi</th></tr></thead><tbody>{zones.map((zone) => <tr key={zone.id}><td><code>{normalizeZoneName(zone.name)}</code></td><td><div className="dns-upstream-list">{zone.upstreams.map((upstream) => <div className="dns-upstream-row" key={upstream}><code>{upstream}</code><Button size="sm" onClick={() => void testOne(upstream)} disabled={readOnly || testing !== null} loading={testing === upstream}><Waypoints size={13} aria-hidden="true" /> Uji</Button>{testResults[upstream] && <span className={typeof testResults[upstream] === "string" || !(testResults[upstream] as ForwarderTestResult).ok ? "field-error" : "hint"}>{typeof testResults[upstream] === "string" ? testResults[upstream] : (testResults[upstream] as ForwarderTestResult).ok ? `Berhasil · ${(testResults[upstream] as ForwarderTestResult).latency_ms ?? "—"} ms${(testResults[upstream] as ForwarderTestResult).rcode ? ` · ${(testResults[upstream] as ForwarderTestResult).rcode}` : ""}` : (testResults[upstream] as ForwarderTestResult).error || "Uji gagal"}</span>}</div>)}</div></td><td>{zone.note || <span className="hint">—</span>}</td><td><div className="inline-actions"><button type="button" className="icon-btn" aria-label={`Ubah ${zone.name}`} disabled={readOnly || busy} onClick={() => edit(zone)}><Pencil size={15} /></button><button type="button" className="icon-btn danger" aria-label={`Hapus ${zone.name}`} disabled={readOnly || busy} onClick={() => void deleteZone(zone)}><Trash2 size={15} /></button></div></td></tr>)}</tbody></Table>}
+      <Card><CardHeader title="Forwarder yang dikonfigurasi" description={`${zones.length} zone${viaSmartDNS.length ? ` + ${viaSmartDNS.length} dari SmartDNS` : ""} · draft revisi ${revision}${readOnly ? " · hanya baca" : ""}`} /><CardBody className="card-body-flush">
+        {zones.length + viaSmartDNS.length === 0 ? <div className="empty-state"><p>Belum ada forwarder zone.</p><span className="hint">Tambahkan zone di atas untuk merutekan permintaan DNS tertentu.</span></div> : <Table aria-label="Daftar forwarder"><thead><tr><th>Zone</th><th>Upstream</th><th>Catatan</th><th>Aksi</th></tr></thead><tbody>{viaSmartDNS.map((zone) => <tr key={`smartdns-${zone}`}><td><code>{zone}</code></td><td><code>{SMARTDNS_ADDR}</code> <Badge tone="success">SmartDNS</Badge></td><td colSpan={2}><Link to="/smartdns">Atur di menu SmartDNS</Link></td></tr>)}{zones.map((zone) => <tr key={zone.id}><td><code>{normalizeZoneName(zone.name)}</code></td><td><div className="dns-upstream-list">{zone.upstreams.map((upstream) => <div className="dns-upstream-row" key={upstream}><code>{upstream}</code><Button size="sm" onClick={() => void testOne(upstream)} disabled={readOnly || testing !== null} loading={testing === upstream}><Waypoints size={13} aria-hidden="true" /> Uji</Button>{testResults[upstream] && <span className={typeof testResults[upstream] === "string" || !(testResults[upstream] as ForwarderTestResult).ok ? "field-error" : "hint"}>{typeof testResults[upstream] === "string" ? testResults[upstream] : (testResults[upstream] as ForwarderTestResult).ok ? `Berhasil · ${(testResults[upstream] as ForwarderTestResult).latency_ms ?? "—"} ms${(testResults[upstream] as ForwarderTestResult).rcode ? ` · ${(testResults[upstream] as ForwarderTestResult).rcode}` : ""}` : (testResults[upstream] as ForwarderTestResult).error || "Uji gagal"}</span>}</div>)}</div></td><td>{zone.note || <span className="hint">—</span>}</td><td><div className="inline-actions"><button type="button" className="icon-btn" aria-label={`Ubah ${zone.name}`} disabled={readOnly || busy} onClick={() => edit(zone)}><Pencil size={15} /></button><button type="button" className="icon-btn danger" aria-label={`Hapus ${zone.name}`} disabled={readOnly || busy} onClick={() => void deleteZone(zone)}><Trash2 size={15} /></button></div></td></tr>)}</tbody></Table>}
       </CardBody></Card>
       <div className="note-row"><Info size={16} aria-hidden="true" /><p>Forwarder dengan zone paling spesifik yang cocok menang. Jika tidak ada forwarder yang cocok, resolver induk dan jalur recursion dipakai. Tombol “Uji” mengukur jawaban upstream dan melaporkan kegagalan apa adanya.</p></div>
     </div>

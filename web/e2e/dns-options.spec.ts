@@ -91,6 +91,15 @@ test("SmartDNS menu explains a missing domain, saves the draft and edits the con
   await expect(page.getByLabel("Domain (satu per baris)")).toHaveValue("tiktok.com");
   await expect(page.getByLabel("Server upstream (satu per baris)")).toHaveValue("1.1.1.1:53\n8.8.8.8:53");
 
+  // Its domains are listed, locked, in the Forwarder menu and cannot be added there again.
+  await page.getByRole("link", { name: "Forwarder", exact: true }).first().click();
+  const row = page.getByRole("table", { name: "Daftar forwarder" }).getByRole("row", { name: /tiktok\.com\./ });
+  await expect(row).toContainText("127.0.0.1:6053");
+  await expect(row.getByRole("button")).toHaveCount(0);
+  await page.getByLabel("Zone", { exact: true }).fill("TikTok.com");
+  await expect(page.getByText("Zone ini sudah ditangani SmartDNS. Hapus dulu dari menu SmartDNS.")).toBeVisible();
+  await page.getByRole("link", { name: "SmartDNS", exact: true }).first().click();
+
   await page.getByRole("button", { name: "Edit config langsung" }).click();
   const editor = page.getByLabel("Isi smartdns.conf");
   await expect(editor).toHaveValue(/^server 1\.1\.1\.1:53\nserver 8\.8\.8\.8:53\n/);
