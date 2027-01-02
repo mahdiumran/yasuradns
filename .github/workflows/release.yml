@@ -44,4 +44,7 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes "$RUNNER_TEMP"/out/*
+        # The panel shows these notes: this version's CHANGELOG.md section, then GitHub's list.
+        run: |
+          awk -v v="[${GITHUB_REF_NAME#v}]" '/^## |^\[/{on=($2==v); next} on' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --notes-file "$RUNNER_TEMP/notes.md" --generate-notes "$RUNNER_TEMP"/out/*

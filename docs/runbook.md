@@ -128,7 +128,8 @@ gh secret set YASURADNS_RELEASE_KEY < ~/yasuradns-release.pem
 git add internal/update/release.pub
 ```
 
-Setiap rilis: push commit, lalu tag `vX.Y.Z` yang lebih tinggi dari sebelumnya.
+Setiap rilis: tambahkan bagian `## [X.Y.Z] - tanggal` di `CHANGELOG.md` (menjadi
+catatan rilis di panel), push commit, lalu tag `vX.Y.Z` yang lebih tinggi dari sebelumnya.
 Workflow `.github/workflows/release.yml` menjalankan tes, mem-build,
 menandatangani, dan menerbitkan rilis.
 
