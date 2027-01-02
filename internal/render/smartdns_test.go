@@ -1,6 +1,7 @@
 package render
 
 import (
+	"fmt"
 	"maps"
 	"strings"
 	"testing"
@@ -253,5 +254,31 @@ func TestSmartDNSAlias(t *testing.T) {
 		if _, err := Render(smartState(bad...), Paths{}); err == nil {
 			t.Errorf("%v accepted", bad)
 		}
+	}
+}
+
+// Every configuration that can be applied must also work on the upstream page.
+func TestSmartDNSUpstreamsMatchRawConfig(t *testing.T) {
+	s := configstate.Defaults()
+	s.Settings["smartdns_enabled"], s.Settings["smartdns_editor"] = "yes", "raw"
+	list := func(n int) (text string) {
+		for i := range n {
+			text += fmt.Sprintf("server 9.9.9.%d\n", i+1)
+		}
+		return text
+	}
+	s.Settings["smartdns_config"] = list(64) + "# catatan\n"
+	if _, err := smartDNSRawConfig(s.Settings["smartdns_config"]); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := SmartDNSUpstreams(s); err != nil || len(got) != 64 {
+		t.Fatalf("64 servers: %d %v", len(got), err)
+	}
+	if _, err := smartDNSRawConfig(list(65)); err == nil {
+		t.Error("more servers than SmartDNS supports must be refused")
+	}
+	s.Settings["smartdns_config"] = "server 9.9.9.9 -group a\nserver 9.9.9.9 -group b\n"
+	if got, _ := SmartDNSUpstreams(s); len(got) != 1 {
+		t.Errorf("a server in two groups must be listed once: %v", got)
 	}
 }

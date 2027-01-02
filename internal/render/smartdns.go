@@ -18,7 +18,8 @@ import (
 // repeated in systemd/yasuradns-smartdns.service, which waits for it.
 const SmartDNSAddr = "127.0.0.1:6053"
 
-const maxSmartDNSServers = 32
+// maxSmartDNSServers is DNS_MAX_SERVERS of SmartDNS itself.
+const maxSmartDNSServers = 64
 
 var (
 	smartDNSSpeedCheck = regexp.MustCompile(`^(none|(ping|tcp:[0-9]{1,5})(,(ping|tcp:[0-9]{1,5})){0,5})$`)

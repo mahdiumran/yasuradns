@@ -161,6 +161,9 @@ func smartDNSRawConfig(text string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if servers > maxSmartDNSServers {
+		return "", fmt.Errorf("maksimal %d baris server", maxSmartDNSServers)
+	}
 	if servers == 0 {
 		// Without one, SmartDNS would use /etc/resolv.conf, often this very server.
 		return "", fmt.Errorf("isi minimal satu baris server")
@@ -236,15 +239,24 @@ func SmartDNSConfigServers(text string) ([]string, error) {
 	return out, err
 }
 
-// SmartDNSUpstreams lists the upstreams in use; empty while SmartDNS is off.
+// SmartDNSUpstreams lists the upstreams in use, each once (a configuration can name
+// one in several groups); empty while SmartDNS is off.
 // shortcut: servers inside a conf-file are not seen, read those files if needed.
 func SmartDNSUpstreams(s configstate.State) ([]string, error) {
 	if !smartDNSEnabled(s) {
 		return nil, nil
 	}
 	get := smartDNSSetting(s.Settings)
+	parse, list := SmartDNSServers, get("smartdns_servers")
 	if get("smartdns_editor") == "raw" {
-		return SmartDNSConfigServers(get("smartdns_config"))
+		parse, list = SmartDNSConfigServers, get("smartdns_config")
 	}
-	return SmartDNSServers(get("smartdns_servers"))
+	servers, err := parse(list)
+	var out []string
+	for _, server := range servers {
+		if !slices.Contains(out, server) {
+			out = append(out, server)
+		}
+	}
+	return out, err
 }

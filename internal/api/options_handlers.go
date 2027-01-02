@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"yasuradns/internal/auth"
+	"yasuradns/internal/authz"
 	"yasuradns/internal/configstate"
 	"yasuradns/internal/engine"
 	"yasuradns/internal/httpx"
@@ -114,14 +115,19 @@ func (s *Server) optionsData(ctx context.Context, st configstate.State, rev int6
 	}
 	return optionsView{Options: opts, DraftRevision: rev, SNMPCommunity: mask, SNMPCommunityMasked: mask, SNMPCommunitySet: secret != "", Engine: map[string]any{"supported": supported, "version": version, "filter_database": filter, "bloomfilter": bloom, "details": details}, SafeSearch: map[string]any{"supported": safe, "reason": map[bool]string{true: "", false: "SafeSearch RPZ tidak tersedia"}[safe]}, Bloomfilter: map[string]any{"supported": bloom, "memory_bytes": bytes, "memory_estimate_bytes": estimate, "memory_warning": warning, "defaults": map[string]string{"bloomfilter_size": "256m", "bloomfilter_interval": "86400", "bloomfilter_threshold": "200", "bloomfilter_ratelimit": "1000"}}, BloomfilterSupported: bloom, SafeSearchSupported: safe, ModuleConfig: module, SmartDNSRunning: smartDNSRunning()}
 }
-func (s *Server) handleGetOptions(w http.ResponseWriter, r *http.Request, _ auth.Session) {
+func (s *Server) handleGetOptions(w http.ResponseWriter, r *http.Request, sess auth.Session) {
 	st, e := configstate.Load(r.Context(), s.DB)
 	if e != nil {
 		httpx.WriteProblem(w, 500, "internal_error", "gagal memuat opsi")
 		return
 	}
 	rev, _ := configstate.DraftRevision(r.Context(), s.DB)
-	httpx.WriteData(w, 200, s.optionsData(r.Context(), st, rev), nil)
+	out := s.optionsData(r.Context(), st, rev)
+	if !authz.Require(sess.Role, authz.PermDNSWrite) && out.Options["smartdns_config"] != "" {
+		// A pasted smartdns.conf can hold proxy logins, also in its comments.
+		out.Options["smartdns_config"] = "# disembunyikan untuk peran viewer"
+	}
+	httpx.WriteData(w, 200, out, nil)
 }
 func (s *Server) handlePutOptions(w http.ResponseWriter, r *http.Request, sess auth.Session) {
 	var rawBody json.RawMessage

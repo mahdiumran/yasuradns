@@ -119,6 +119,13 @@ func filesOnDisk(applied, draft map[string][]byte) map[string][]byte {
 			}
 		}
 	}
+	// Nothing reads this file while SmartDNS is off, so a panel updated from a
+	// version without it has nothing to apply.
+	for p, b := range draft {
+		if _, ok := out[p]; !ok && len(out) > 0 && strings.HasSuffix(p, render.Paths{}.SmartDNSConf()) && string(b) == render.Header {
+			out[p] = b
+		}
+	}
 	return out
 }
 
@@ -430,17 +437,19 @@ func (s *Server) handleGetVersion(w http.ResponseWriter, r *http.Request, sess a
 	httpx.WriteData(w, http.StatusOK, rev, nil)
 }
 
-// Rendered files can carry secrets (snmpd rocommunity, cookie-secret in the
-// custom snippet); diffs are visible to every role, so mask them.
+// Rendered files can carry secrets (snmpd rocommunity, SmartDNS proxy login,
+// cookie-secret in the custom snippet); diffs are visible to every role, so mask them.
 var (
 	diffCommunity = regexp.MustCompile(`(r[ow]community6?\s+)\S+`)
 	diffSecret    = regexp.MustCompile(`(?m)^([ +-]?\s*[a-z-]*(?:secret|password)[a-z-]*:).*$`)
+	diffProxy     = regexp.MustCompile(`(proxy-server\s+\S*?://)\S+@`)
 )
 
 func redactDiffs(in []diff.FileDiff) []diff.FileDiff {
 	out := make([]diff.FileDiff, len(in))
 	for i, d := range in {
 		d.Patch = diffSecret.ReplaceAllString(diffCommunity.ReplaceAllString(d.Patch, "${1}[disembunyikan]"), "$1 [disembunyikan]")
+		d.Patch = diffProxy.ReplaceAllString(d.Patch, "${1}[disembunyikan]@")
 		out[i] = d
 	}
 	return out

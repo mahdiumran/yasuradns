@@ -7,10 +7,15 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"yasuradns/internal/auth"
+	"yasuradns/internal/render"
 
 	"github.com/miekg/dns"
 )
@@ -176,5 +181,59 @@ func TestDNSSECSwitchPending(t *testing.T) {
 			}
 			apply()
 		}
+	}
+}
+
+func TestSmartDNSConfigHiddenFromViewer(t *testing.T) {
+	e := newTestEnv(t, true, true)
+	e.mustLogin(t, "admin", "dev-test-admin-password")
+	_, env := e.do(t, http.MethodGet, "/api/options", nil, nil)
+	rev := strconv.Itoa(int(env["data"].(map[string]any)["draft_revision"].(float64)))
+	conf := "# sandi RAHASIA\nserver 9.9.9.9\nproxy-server socks5://user:RAHASIA@9.9.9.9:1080 -name p\n"
+	if st, _ := e.do(t, http.MethodPut, "/api/options", map[string]any{"options": map[string]any{
+		"smartdns_enabled": true, "smartdns_mode": "all", "smartdns_editor": "raw", "smartdns_config": conf}}, map[string]string{"X-Draft-Revision": rev}); st != 200 {
+		t.Fatalf("put: %d %s", st, e.lastRaw)
+	}
+	if e.do(t, http.MethodGet, "/api/options", nil, nil); !strings.Contains(string(e.lastRaw), "RAHASIA") {
+		t.Fatal("an editor must see the configuration")
+	}
+	hash, err := auth.Hash("viewerpass")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.db.Exec(`INSERT INTO users(username,password_hash,role,created_at,updated_at) VALUES('v',?,'viewer','','')`, hash); err != nil {
+		t.Fatal(err)
+	}
+	e.mustLogin(t, "v", "viewerpass")
+	for _, path := range []string{"/api/options", "/api/config/diff", "/api/config/status"} {
+		if st, _ := e.do(t, http.MethodGet, path, nil, nil); st != 200 || strings.Contains(string(e.lastRaw), "RAHASIA") {
+			t.Errorf("%s: %d shows the proxy password to a viewer: %v", path, st, strings.Contains(string(e.lastRaw), "RAHASIA"))
+		}
+	}
+}
+
+func TestMissingSmartDNSFileIsNoChangeWhileOff(t *testing.T) {
+	paths := render.Paths{Root: t.TempDir()}
+	p, live, missing := paths.SmartDNSConf(), paths.UnboundConf(), paths.ForwarderConf()
+	draft := map[string][]byte{p: []byte(render.Header), live: []byte(render.Header), missing: []byte(render.Header)}
+	if got := filesOnDisk(nil, draft); len(got) != 0 {
+		t.Error("before the first apply every file is new")
+	}
+	if err := os.MkdirAll(filepath.Dir(live), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(live, draft[live], 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got := filesOnDisk(nil, draft)
+	if _, ok := got[p]; !ok {
+		t.Error("an unused SmartDNS file must not count as a pending change")
+	}
+	if _, ok := got[missing]; ok {
+		t.Error("a missing file that Unbound includes must be pending")
+	}
+	draft[p] = append(draft[p], "bind 127.0.0.1:6053\n"...)
+	if _, ok := filesOnDisk(nil, draft)[p]; ok {
+		t.Error("a missing file must be pending while SmartDNS is on")
 	}
 }
